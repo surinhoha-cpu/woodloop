@@ -39,19 +39,14 @@ import javax.net.ssl.SSLContext;
 public class MainActivity extends Activity {
     private Dashboard dashboard;
     private final Handler handler = new Handler();
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private String city = "Perth";
     private String cityTimeZone = "Australia/Perth";
     private double latitude = -31.9523, longitude = 115.8613;
-    private Weather weather = new Weather();
     private int battery = 100;
     private boolean batteryKnown = false;
-    private long lastWeatherFetch = 0;
-    private String weatherStatus = "Connecting";
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (dashboard != null) dashboard.invalidate();
-            if (System.currentTimeMillis() - lastWeatherFetch > (weather.ready?30L:2L) * 60L * 1000L) fetchWeather();
             handler.postDelayed(this, 60000);
         }
     };
@@ -74,26 +69,12 @@ public class MainActivity extends Activity {
         hideSystemUi();
         city = getPreferences(0).getString("city", "Perth");
         cityTimeZone = getPreferences(0).getString("city_timezone", "Australia/Perth");
-        if (getPreferences(0).getBoolean("weather_ready", false)) {
-            weather.ready = true;
-            weather.temp = getPreferences(0).getInt("weather_temp", 0);
-            weather.code = getPreferences(0).getInt("weather_code", 0);
-            weather.todayHigh = getPreferences(0).getInt("weather_high", 0);
-            weather.todayLow = getPreferences(0).getInt("weather_low", 0);
-            for (int i=0;i<3;i++) {
-                weather.high[i] = getPreferences(0).getInt("forecast_high_"+i, 0);
-                weather.low[i] = getPreferences(0).getInt("forecast_low_"+i, 0);
-                weather.forecastCode[i] = getPreferences(0).getInt("forecast_code_"+i, 0);
-            }
-            weatherStatus = "Saved forecast";
-        }
         latitude = Double.longBitsToDouble(getPreferences(0).getLong("lat", Double.doubleToLongBits(-31.9523)));
         longitude = Double.longBitsToDouble(getPreferences(0).getLong("lon", Double.doubleToLongBits(115.8613)));
         dashboard = new Dashboard(this);
         setContentView(dashboard);
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         handler.post(tick);
-        fetchWeather();
     }
 
     private void hideSystemUi() {
@@ -109,154 +90,23 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(tick);
         if(dashboard!=null) handler.removeCallbacks(dashboard.timerTick);
         try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
-        executor.shutdownNow();
         super.onDestroy();
     }
 
-    private HttpURLConnection openConnection(String address) throws Exception {
-        URL url = new URL(address);
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        if (connection instanceof HttpsURLConnection && Build.VERSION.SDK_INT < 21) {
-            try {
-                SSLContext tls = SSLContext.getInstance("TLS", org.conscrypt.Conscrypt.newProvider());
-                tls.init(null, null, null);
-                ((HttpsURLConnection) connection).setSSLSocketFactory(tls.getSocketFactory());
-            } catch (Exception | LinkageError error) {
-                android.util.Log.w("CremaClock", "Bundled TLS unavailable", error);
-            }
-        }
-        return connection;
-    }
-
-    private static class Tls12Factory extends javax.net.ssl.SSLSocketFactory {
-        private final javax.net.ssl.SSLSocketFactory delegate;
-        Tls12Factory(javax.net.ssl.SSLSocketFactory d){delegate=d;}
-        private java.net.Socket enable(java.net.Socket s){if(s instanceof javax.net.ssl.SSLSocket){javax.net.ssl.SSLSocket ssl=(javax.net.ssl.SSLSocket)s;ssl.setEnabledProtocols(new String[]{"TLSv1.2"});}return s;}
-        public String[] getDefaultCipherSuites(){return delegate.getDefaultCipherSuites();}
-        public String[] getSupportedCipherSuites(){return delegate.getSupportedCipherSuites();}
-        public java.net.Socket createSocket() throws java.io.IOException{return enable(delegate.createSocket());}
-        public java.net.Socket createSocket(java.net.Socket s,String h,int p,boolean a)throws java.io.IOException{return enable(delegate.createSocket(s,h,p,a));}
-        public java.net.Socket createSocket(String h,int p)throws java.io.IOException{return enable(delegate.createSocket(h,p));}
-        public java.net.Socket createSocket(String h,int p,java.net.InetAddress l,int q)throws java.io.IOException{return enable(delegate.createSocket(h,p,l,q));}
-        public java.net.Socket createSocket(java.net.InetAddress h,int p)throws java.io.IOException{return enable(delegate.createSocket(h,p));}
-        public java.net.Socket createSocket(java.net.InetAddress h,int p,java.net.InetAddress l,int q)throws java.io.IOException{return enable(delegate.createSocket(h,p,l,q));}
-    }
-    private void fetchWeather() {
-        lastWeatherFetch = System.currentTimeMillis();
-        weatherStatus = "Loading forecast";
-        if (dashboard != null) dashboard.invalidate();
-        executor.execute(new Runnable() {
-            @Override public void run() {
-                HttpURLConnection c = null;
-                try {
-                    String u = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude +
-                        "&longitude=" + longitude +
-                        "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4";
-                    c = openConnection(u);
-                    c.setConnectTimeout(15000); c.setReadTimeout(15000);
-                    c.setRequestProperty("User-Agent", "CremaClock/1.1");
-                    int response = c.getResponseCode();
-                    if (response < 200 || response >= 300) throw new Exception("HTTP " + response);
-                    BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
-                    StringBuilder sb = new StringBuilder(); String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    JSONObject root = new JSONObject(sb.toString());
-                    JSONObject current = root.getJSONObject("current");
-                    JSONObject daily = root.getJSONObject("daily");
-                    Weather w = new Weather();
-                    w.temp = (int) Math.round(current.getDouble("temperature_2m"));
-                    w.todayHigh = (int) Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0));
-                    w.todayLow = (int) Math.round(daily.getJSONArray("temperature_2m_min").getDouble(0));
-                    w.code = current.getInt("weather_code");
-                    JSONArray max = daily.getJSONArray("temperature_2m_max");
-                    JSONArray min = daily.getJSONArray("temperature_2m_min");
-                    JSONArray codes = daily.getJSONArray("weather_code");
-                    for (int i=1; i<4 && i<max.length(); i++) {
-                        w.high[i-1] = (int) Math.round(max.getDouble(i));
-                        w.low[i-1] = (int) Math.round(min.getDouble(i));
-                        w.forecastCode[i-1] = codes.getInt(i);
-                    }
-                    w.ready = true;
-                    weather = w;
-                    weatherStatus = "Updated";
-                    getPreferences(0).edit()
-                        .putBoolean("weather_ready", true)
-                        .putInt("weather_temp", w.temp).putInt("weather_code", w.code)
-                        .putInt("weather_high", w.todayHigh).putInt("weather_low", w.todayLow)
-                        .putInt("forecast_high_0", w.high[0]).putInt("forecast_high_1", w.high[1]).putInt("forecast_high_2", w.high[2])
-                        .putInt("forecast_low_0", w.low[0]).putInt("forecast_low_1", w.low[1]).putInt("forecast_low_2", w.low[2])
-                        .putInt("forecast_code_0", w.forecastCode[0]).putInt("forecast_code_1", w.forecastCode[1]).putInt("forecast_code_2", w.forecastCode[2]).apply();
-                } catch (Exception e) {
-                    String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ENGLISH);
-                    if (message.contains("ssl") || message.contains("handshake") || message.contains("tls")) weatherStatus = "TLS: " + e.getClass().getSimpleName();
-                    else if (message.contains("http")) weatherStatus = "Weather service error";
-                    else if(e instanceof java.net.UnknownHostException) weatherStatus = "Network / DNS error - tap to retry";
-                    else weatherStatus = "Connection failed - tap to retry";
-                } finally {
-                    if (c != null) c.disconnect();
-                    runOnUiThread(new Runnable() { @Override public void run() { if (dashboard != null) dashboard.invalidate(); }});
-                }
-            }
-        });
-    }
-
     private void showCityPicker() {
-        final String[] choices = {"Perth", "Melbourne", "Seoul", "Search another city"};
+        final String[] choices = {"Perth", "Melbourne", "Seoul"};
         new AlertDialog.Builder(this).setTitle("Choose city")
             .setItems(choices, (dialog, which) -> {
                 if (which == 0) setCity("Perth", -31.9523, 115.8613, "Australia/Perth");
                 else if (which == 1) setCity("Melbourne", -37.8136, 144.9631, "Australia/Melbourne");
                 else if (which == 2) setCity("Seoul", 37.5665, 126.9780, "Asia/Seoul");
-                else showCustomCity();
             }).show();
-    }
-
-    private void showCustomCity() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("City name");
-        new AlertDialog.Builder(this).setTitle("Search city").setView(input)
-            .setPositiveButton("Search", (d, w) -> geocode(input.getText().toString().trim()))
-            .setNegativeButton("Cancel", null).show();
-    }
-
-    private void geocode(final String query) {
-        if (query.length() == 0) return;
-        executor.execute(() -> {
-            try {
-                String u = "https://geocoding-api.open-meteo.com/v1/search?name=" + URLEncoder.encode(query, "UTF-8") + "&count=1&language=en&format=json";
-                HttpURLConnection c = openConnection(u);
-                c.setConnectTimeout(12000); c.setReadTimeout(12000);
-                BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
-                StringBuilder sb = new StringBuilder(); String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-                br.close(); c.disconnect();
-                JSONArray results = new JSONObject(sb.toString()).optJSONArray("results");
-                if (results == null || results.length() == 0) throw new Exception("City not found");
-                JSONObject place = results.getJSONObject(0);
-                final String name = place.getString("name");
-                final double lat = place.getDouble("latitude"), lon = place.getDouble("longitude");
-                final String zone = place.optString("timezone", cityTimeZone);
-                runOnUiThread(() -> setCity(name, lat, lon, zone));
-            } catch (Exception e) {
-                runOnUiThread(() -> new AlertDialog.Builder(this).setMessage("Could not find that city. Check the spelling and connection.").setPositiveButton("OK", null).show());
-            }
-        });
     }
 
     private void setCity(String name, double lat, double lon, String timeZone) {
         city = name; latitude = lat; longitude = lon; cityTimeZone = timeZone;
         getPreferences(0).edit().putString("city", city).putString("city_timezone", cityTimeZone).putLong("lat", Double.doubleToLongBits(lat)).putLong("lon", Double.doubleToLongBits(lon)).apply();
-        weather = new Weather();
         dashboard.invalidate();
-        fetchWeather();
-    }
-
-    private static class Weather {
-        boolean ready = false;
-        int temp = 0, code = 0, todayHigh = 0, todayLow = 0;
-        int[] high = {0,0,0}, low = {0,0,0}, forecastCode = {0,0,0};
     }
 
     private class Dashboard extends View {
@@ -268,8 +118,8 @@ public class MainActivity extends Activity {
         private float sx, sy;
         private boolean focus=false, running=false, dragging=false;
         private int chosen=30; private long remaining=1800000, deadline=0;
-        private final Runnable timerTick=new Runnable(){ public void run(){ if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()); if(remaining==0){running=false; android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,80); tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,500); handler.postDelayed(()->tone.release(),700);} if(focus) invalidate(); if(running) handler.postDelayed(this,Math.max(1,remaining%60000L==0?60000L:remaining%60000L)); } }};
-        private void drawFocus(Canvas c){ text(c,"< Clock",78,98,38,false,Paint.Align.LEFT); text(c,"Focus timer",720,98,44,true,Paint.Align.CENTER); float x=720,y=490,r=285; p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,360f*(float)Math.ceil(remaining/60000.0)/60f,true,p);p.setColor(Color.WHITE);c.drawCircle(x,y,135,p); for(int i=0;i<12;i++){double a=i*Math.PI/6; text(c,i==0?"60":""+(i*5),x+(float)Math.sin(a)*330,y-(float)Math.cos(a)*330+12,32,false,Paint.Align.CENTER);} long seconds=((remaining+59999)/60000)*60; text(c,String.format(Locale.ENGLISH,"%02d:%02d",seconds/60,seconds%60),x,y+20,70,true,Paint.Align.CENTER);text(c,"Reset",500,980,40,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",940,980,40,true,Paint.Align.CENTER);}
+        private final Runnable timerTick=new Runnable(){ public void run(){ if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()); if(remaining==0){running=false; android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,80); tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,500); handler.postDelayed(()->tone.release(),700);} if(focus) invalidate(); if(running) handler.postDelayed(this,Math.max(1,remaining%1000L==0?1000L:remaining%1000L)); } }};
+        private void drawFocus(Canvas c){ text(c,"< Clock",78,98,38,false,Paint.Align.LEFT); text(c,"Focus timer",720,98,44,true,Paint.Align.CENTER); float x=720,y=490,r=285; p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,360f*(float)Math.ceil(remaining/60000.0)/60f,true,p);p.setColor(Color.WHITE);c.drawCircle(x,y,135,p); for(int i=0;i<12;i++){double a=i*Math.PI/6; text(c,i==0?"60":""+(i*5),x+(float)Math.sin(a)*330,y-(float)Math.cos(a)*330+12,32,false,Paint.Align.CENTER);} long seconds=(remaining+999)/1000; text(c,String.format(Locale.ENGLISH,"%02d:%02d",seconds/60,seconds%60),x,y+20,70,true,Paint.Align.CENTER);text(c,"Reset",500,980,40,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",940,980,40,true,Paint.Align.CENTER);}
         private void adjustDial(float x,float y){double a=Math.atan2(x-720,490-y);if(a<0)a+=2*Math.PI;chosen=Math.max(5,Math.min(60,(int)Math.round(a*12/(2*Math.PI))*5)); if(a<0.12)chosen=60;remaining=chosen*60000L;invalidate();}
         Dashboard(Context c) { super(c); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
@@ -326,19 +176,14 @@ public class MainActivity extends Activity {
             }
             // Main clock
             String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
-            text(canvas,time,78,385,270,true,Paint.Align.LEFT);
-            text(canvas,city+"  ›",78,475,40,false,Paint.Align.LEFT);
-            // Current weather block
-            if (weather.ready) icon(canvas,weather.code,100,563,20);
-            text(canvas,weather.ready?weather.temp+"°":"--°",weather.ready?145:78,585,62,true,Paint.Align.LEFT);
-            text(canvas,weather.ready?condition(weather.code):"Weather unavailable",weather.ready?310:245,580,29,false,Paint.Align.LEFT);
-            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":"Tap to retry",78,635,23,false,Paint.Align.LEFT);
+            text(canvas,time,78,485,270,true,Paint.Align.LEFT);
+            text(canvas,city+"  ›",78,565,40,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1115;
-            text(canvas,months[month]+" "+year, cx,220,48,true,Paint.Align.CENTER);
-            text(canvas,"‹",850,230,54,false,Paint.Align.CENTER); text(canvas,"›",1370,230,54,false,Paint.Align.CENTER);
-            float startX=850, cell=76, headY=310, rowY=380, rowH=78;
+            text(canvas,months[month]+" "+year, cx,280,48,true,Paint.Align.CENTER);
+            text(canvas,"‹",850,290,54,false,Paint.Align.CENTER); text(canvas,"›",1370,290,54,false,Paint.Align.CENTER);
+            float startX=850, cell=76, headY=370, rowY=440, rowH=78;
             for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,18,true,Paint.Align.CENTER);
             Calendar first=(Calendar)shownMonth.clone(); first.set(Calendar.DAY_OF_MONTH,1);
             int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=shownMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
@@ -350,18 +195,7 @@ public class MainActivity extends Activity {
                     p.setColor(Color.WHITE); p.setTextSize(39); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextAlign(Paint.Align.CENTER); canvas.drawText(""+d,x,y,p);
                 } else text(canvas,""+d,x,y,39,false,Paint.Align.CENTER);
             }
-            // Only one divider above the compact forecast. No decorative vertical separators.
-            text(canvas,"Focus timer  >",86,805,34,false,Paint.Align.LEFT);
-            line(canvas,75,965,1365,965,2);
-            for(int i=0;i<3;i++) {
-                Calendar forecastDay = Calendar.getInstance(TimeZone.getTimeZone(cityTimeZone)); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
-                String dayLabel = weekdays[forecastDay.get(Calendar.DAY_OF_WEEK)-1];
-                float x=300+i*420;
-                text(canvas,dayLabel,x-105,1015,18,true,Paint.Align.CENTER);
-                if (weather.ready) icon(canvas,weather.forecastCode[i],x-35,1008,13);
-                String temps=weather.ready?weather.high[i]+"° / "+weather.low[i]+"°":"--° / --°";
-                text(canvas,temps,x+65,1015,22,false,Paint.Align.CENTER);
-            }
+            text(canvas,"Focus timer  >",78,720,38,false,Paint.Align.LEFT);
             canvas.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
@@ -373,10 +207,10 @@ public class MainActivity extends Activity {
                 float offsetY = (getHeight() - 1080f * fit) / 2f;
                 float x = (e.getX() - offsetX) / fit;
                 float y = (e.getY() - offsetY) / fit;
-                if(x<750 && y>520 && y<690){fetchWeather();return true;}
-                if(x<600 && y>740 && y<860){focus=true;invalidate();return true;}
-                if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
-                if(x>800 && y<255) {
+                
+                if(x<600 && y>650 && y<790){focus=true;invalidate();return true;}
+                if(x<470 && y>510 && y<610) { showCityPicker(); return true; }
+                if(x>800 && y>220 && y<330) {
                     if (x<1050) shownMonth.add(Calendar.MONTH, -1);
                     else if (x>1280) shownMonth.add(Calendar.MONTH, 1);
                     invalidate(); return true;
