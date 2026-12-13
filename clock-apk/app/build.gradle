@@ -8,8 +8,8 @@ android {
         applicationId 'com.woodloop.cremaclock'
         minSdk 19
         targetSdk 28
-        versionCode (project.findProperty('cremaVersionCode') ?: '3').toInteger()
-        versionName "1.${versionCode}"
+        versionCode = (project.findProperty('cremaVersionCode') ?: '3').toString().toInteger()
+        versionName = "1." + (project.findProperty('cremaVersionCode') ?: '3').toString()
     }
 
     compileOptions {
