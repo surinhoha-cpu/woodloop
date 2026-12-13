@@ -1,0 +1,285 @@
+package com.woodloop.cremaclock;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.os.Handler;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.RectF;
+import android.graphics.Color;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.MotionEvent;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.text.InputType;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.Calendar;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+    private Dashboard dashboard;
+    private final Handler handler = new Handler();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private String city = "Perth";
+    private double latitude = -31.9523, longitude = 115.8613;
+    private Weather weather = new Weather();
+    private int battery = 100;
+    private boolean batteryKnown = false;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (dashboard != null) dashboard.invalidate();
+            handler.postDelayed(this, 60000);
+        }
+    };
+
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            int level = intent.getIntExtra("level", -1);
+            int scale = intent.getIntExtra("scale", 100);
+            if (level >= 0 && scale > 0) {
+                battery = Math.round(level * 100f / scale);
+                batteryKnown = true;
+                if (dashboard != null) dashboard.invalidate();
+            }
+        }
+    };
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        city = getPreferences(0).getString("city", "Perth");
+        latitude = Double.longBitsToDouble(getPreferences(0).getLong("lat", Double.doubleToLongBits(-31.9523)));
+        longitude = Double.longBitsToDouble(getPreferences(0).getLong("lon", Double.doubleToLongBits(115.8613)));
+        dashboard = new Dashboard(this);
+        setContentView(dashboard);
+        registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        handler.post(tick);
+        fetchWeather();
+    }
+
+    @Override protected void onDestroy() {
+        handler.removeCallbacks(tick);
+        try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
+        executor.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void fetchWeather() {
+        executor.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    String u = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude +
+                        "&longitude=" + longitude +
+                        "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4";
+                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setConnectTimeout(12000); c.setReadTimeout(12000);
+                    c.setRequestProperty("User-Agent", "CremaClock/1.0");
+                    BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                    StringBuilder sb = new StringBuilder(); String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    br.close(); c.disconnect();
+                    JSONObject root = new JSONObject(sb.toString());
+                    JSONObject current = root.getJSONObject("current");
+                    JSONObject daily = root.getJSONObject("daily");
+                    Weather w = new Weather();
+                    w.temp = Math.round(current.getDouble("temperature_2m"));
+                    w.code = current.getInt("weather_code");
+                    JSONArray max = daily.getJSONArray("temperature_2m_max");
+                    JSONArray min = daily.getJSONArray("temperature_2m_min");
+                    JSONArray codes = daily.getJSONArray("weather_code");
+                    for (int i=1; i<4 && i<max.length(); i++) {
+                        w.high[i-1] = Math.round(max.getDouble(i));
+                        w.low[i-1] = Math.round(min.getDouble(i));
+                        w.forecastCode[i-1] = codes.getInt(i);
+                    }
+                    w.ready = true;
+                    weather = w;
+                } catch (Exception e) {
+                    // Keep the last successful forecast on screen when offline or when TLS is unavailable.
+                }
+                runOnUiThread(new Runnable() { @Override public void run() { if (dashboard != null) dashboard.invalidate(); }});
+            }
+        });
+    }
+
+    private void showCityPicker() {
+        final String[] choices = {"Perth", "Melbourne", "Seoul", "Search another city"};
+        new AlertDialog.Builder(this).setTitle("Choose city")
+            .setItems(choices, (dialog, which) -> {
+                if (which == 0) setCity("Perth", -31.9523, 115.8613);
+                else if (which == 1) setCity("Melbourne", -37.8136, 144.9631);
+                else if (which == 2) setCity("Seoul", 37.5665, 126.9780);
+                else showCustomCity();
+            }).show();
+    }
+
+    private void showCustomCity() {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("City name");
+        new AlertDialog.Builder(this).setTitle("Search city").setView(input)
+            .setPositiveButton("Search", (d, w) -> geocode(input.getText().toString().trim()))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void geocode(final String query) {
+        if (query.length() == 0) return;
+        executor.execute(() -> {
+            try {
+                String u = "https://geocoding-api.open-meteo.com/v1/search?name=" + URLEncoder.encode(query, "UTF-8") + "&count=1&language=en&format=json";
+                HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                c.setConnectTimeout(12000); c.setReadTimeout(12000);
+                BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                StringBuilder sb = new StringBuilder(); String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close(); c.disconnect();
+                JSONArray results = new JSONObject(sb.toString()).optJSONArray("results");
+                if (results == null || results.length() == 0) throw new Exception("City not found");
+                JSONObject place = results.getJSONObject(0);
+                final String name = place.getString("name");
+                final double lat = place.getDouble("latitude"), lon = place.getDouble("longitude");
+                runOnUiThread(() -> setCity(name, lat, lon));
+            } catch (Exception e) {
+                runOnUiThread(() -> new AlertDialog.Builder(this).setMessage("Could not find that city. Check the spelling and connection.").setPositiveButton("OK", null).show());
+            }
+        });
+    }
+
+    private void setCity(String name, double lat, double lon) {
+        city = name; latitude = lat; longitude = lon;
+        getPreferences(0).edit().putString("city", city).putLong("lat", Double.doubleToLongBits(lat)).putLong("lon", Double.doubleToLongBits(lon)).apply();
+        weather = new Weather();
+        dashboard.invalidate();
+        fetchWeather();
+    }
+
+    private static class Weather {
+        boolean ready = false;
+        int temp = 0, code = 0;
+        int[] high = {0,0,0}, low = {0,0,0}, forecastCode = {0,0,0};
+    }
+
+    private class Dashboard extends View {
+        private final Paint p = new Paint(3);
+        private final Calendar cal = Calendar.getInstance();
+        private final String[] weekdays = {"SUN","MON","TUE","WED","THU","FRI","SAT"};
+        private final String[] months = {"January","February","March","April","May","June","July","August","September","October","November","December"};
+        private float sx, sy;
+        Dashboard(Context c) { super(c); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+
+        private void text(Canvas c, String s, float x, float y, float size, boolean bold, Paint.Align align) {
+            p.setColor(Color.BLACK); p.setStyle(Paint.Style.FILL); p.setTextSize(size);
+            p.setTypeface(bold ? Typeface.create("sans-serif", Typeface.BOLD) : Typeface.create("sans-serif", Typeface.NORMAL));
+            p.setTextAlign(align); c.drawText(s, x, y, p);
+        }
+        private void line(Canvas c, float x1, float y1, float x2, float y2, float width) {
+            p.setColor(Color.BLACK); p.setStrokeWidth(width); p.setStyle(Paint.Style.STROKE); c.drawLine(x1,y1,x2,y2,p); p.setStyle(Paint.Style.FILL);
+        }
+        private void sun(Canvas c, float x, float y, float r) {
+            p.setColor(Color.BLACK); p.setStrokeWidth(Math.max(2, r*.10f)); p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i=0;i<8;i++) { double a=Math.PI*i/4; float x1=x+(float)Math.cos(a)*r*1.35f, y1=y+(float)Math.sin(a)*r*1.35f; float x2=x+(float)Math.cos(a)*r*1.75f, y2=y+(float)Math.sin(a)*r*1.75f; c.drawLine(x1,y1,x2,y2,p); }
+            p.setStyle(Paint.Style.FILL); c.drawCircle(x,y,r,p);
+        }
+        private void cloud(Canvas c, float x, float y, float r) {
+            p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2,r*.10f));
+            RectF a = new RectF(x-r*1.2f,y-r*.15f,x+r*1.2f,y+r*.75f); c.drawRoundRect(a,r*.45f,r*.45f,p);
+            p.setStyle(Paint.Style.FILL); c.drawCircle(x-r*.35f,y-r*.05f,r*.48f,p); c.drawCircle(x+r*.25f,y-r*.12f,r*.58f,p);
+            p.setColor(Color.WHITE); c.drawRect(x-r*.75f,y+r*.1f,x+r*.8f,y+r*.65f,p);
+            p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); c.drawLine(x-r*.75f,y+r*.62f,x+r*.8f,y+r*.62f,p); p.setStyle(Paint.Style.FILL);
+        }
+        private String condition(int code) {
+            if (code==0) return "Sunny";
+            if (code<=3) return "Partly cloudy";
+            if (code<=48) return "Fog";
+            if (code<=67 || (code>=80 && code<=82)) return "Rain";
+            if (code>=95) return "Storm";
+            return "Cloudy";
+        }
+        private void icon(Canvas c, int code, float x, float y, float r) {
+            if (code==0) sun(c,x,y,r);
+            else if (code<=3) { sun(c,x-r*.35f,y-r*.25f,r*.65f); cloud(c,x+r*.25f,y+r*.1f,r*.65f); }
+            else cloud(c,x,y,r);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w=getWidth(), h=getHeight(); sx=w/1440f; sy=h/1080f;
+            canvas.save(); canvas.scale(sx,sy);
+            p.setColor(Color.WHITE); canvas.drawColor(Color.WHITE);
+            p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(20,20,1420,1060),42,42,p); p.setStyle(Paint.Style.FILL);
+            cal.setTimeInMillis(System.currentTimeMillis());
+            String date = String.format(Locale.ENGLISH, "%s, %s %d, %d", weekdays[cal.get(Calendar.DAY_OF_WEEK)-1].substring(0,1)+weekdays[cal.get(Calendar.DAY_OF_WEEK)-1].substring(1).toLowerCase(), months[cal.get(Calendar.MONTH)].substring(0,3), cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.YEAR));
+            text(canvas,date,78,98,42,false,Paint.Align.LEFT);
+            if (batteryKnown) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(1308,60,1360,88),4,4,p); canvas.drawRect(1361,68,1367,80,p);
+                p.setStyle(Paint.Style.FILL); canvas.drawRect(1313,65,1313+42*battery/100f,83,p);
+                text(canvas,battery+"%",1380,91,32,false,Paint.Align.LEFT);
+            }
+            // Main clock
+            String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
+            text(canvas,time,78,385,270,true,Paint.Align.LEFT);
+            text(canvas,"⌖  "+city+"  ⌄",86,475,48,false,Paint.Align.LEFT);
+            // Current weather block
+            icon(canvas,weather.ready?weather.code:0,160,610,62);
+            text(canvas,weather.ready?weather.temp+"°":"--°",265,658,116,true,Paint.Align.LEFT);
+            line(canvas,490,545,490,680,3);
+            text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
+            text(canvas,weather.ready?"H: "+weather.high[0]+"°   L: "+weather.low[0]+"°":"Waiting for forecast",535,655,34,false,Paint.Align.LEFT);
+            // Calendar, right side
+            int month=cal.get(Calendar.MONTH), year=cal.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
+            float cx=1140;
+            text(canvas,months[month]+" "+year, cx,205,54,true,Paint.Align.CENTER);
+            text(canvas,"‹",890,207,70,false,Paint.Align.CENTER); text(canvas,"›",1390,207,70,false,Paint.Align.CENTER);
+            float startX=890, cell=82, headY=270, rowY=340, rowH=80;
+            for(int i=0;i<7;i++) text(canvas,weekdays[i].substring(0,1),startX+i*cell,headY,34,false,Paint.Align.CENTER);
+            Calendar first=(Calendar)cal.clone(); first.set(Calendar.DAY_OF_MONTH,1);
+            int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+            for(int d=1;d<=days;d++) {
+                int pos=offset+d-1, col=pos%7, row=pos/7;
+                float x=startX+col*cell, y=rowY+row*rowH;
+                if(d==today) {
+                    p.setColor(Color.BLACK); p.setStyle(Paint.Style.FILL); canvas.drawRoundRect(new RectF(x-33,y-42,x+33,y+17),10,10,p);
+                    p.setColor(Color.WHITE); p.setTextSize(39); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextAlign(Paint.Align.CENTER); canvas.drawText(""+d,x,y,p);
+                } else text(canvas,""+d,x,y,39,false,Paint.Align.CENTER);
+            }
+            // Only one divider above the compact forecast. No decorative vertical separators.
+            line(canvas,75,735,1365,735,2);
+            String[] days={"MON","TUE","WED"};
+            for(int i=0;i<3;i++) {
+                float x=300+i*420;
+                text(canvas,days[i],x,790,30,true,Paint.Align.CENTER);
+                icon(canvas,weather.ready?weather.forecastCode[i]:0,x,842,20);
+                String temps=weather.ready?weather.high[i]+"° / "+weather.low[i]+"°":"--° / --°";
+                text(canvas,temps,x,900,30,false,Paint.Align.CENTER);
+            }
+            canvas.restore();
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if(e.getAction()==MotionEvent.ACTION_UP) {
+                float x=e.getX()/sx, y=e.getY()/sy;
+                if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
+                if(x>820 && y<245) { // Month navigation can be added after the live calendar baseline is verified.
+                    invalidate(); return true;
+                }
+            }
+            return true;
+        }
+    }
+}
