@@ -264,9 +264,9 @@ public class MainActivity extends Activity {
             }p.setStyle(Paint.Style.FILL);c.restore();
         }
         private void drawHabits(Canvas c){
-            text(c,"Habit tracker",670,100,43,true,Paint.Align.CENTER);
-            text(c,months[habitMonth.get(Calendar.MONTH)]+" "+habitMonth.get(Calendar.YEAR),670,165,38,false,Paint.Align.CENTER);
-            text(c,"‹",420,165,48,false,Paint.Align.CENTER);text(c,"›",920,165,48,false,Paint.Align.CENTER);
+            text(c,"Habit tracker",685,100,43,true,Paint.Align.CENTER);
+            text(c,months[habitMonth.get(Calendar.MONTH)]+" "+habitMonth.get(Calendar.YEAR),685,165,38,false,Paint.Align.CENTER);
+            text(c,"‹",435,165,48,false,Paint.Align.CENTER);text(c,"›",935,165,48,false,Paint.Align.CENTER);
             int days=habitMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
             for(int r=0;r<4;r++){
                 float x=100+(r%2)*620,y=245+(r/2)*420;
@@ -303,7 +303,7 @@ public class MainActivity extends Activity {
                     invalidate();
                 }
             }else{
-                if(y>120&&y<205){if(x>350&&x<490)habitMonth.add(Calendar.MONTH,-1);else if(x>850&&x<990)habitMonth.add(Calendar.MONTH,1);invalidate();return true;}
+                if(y>120&&y<205){if(x>365&&x<505)habitMonth.add(Calendar.MONTH,-1);else if(x>865&&x<1005)habitMonth.add(Calendar.MONTH,1);invalidate();return true;}
                 for(int r=0;r<4;r++){
                     float bx=100+(r%2)*620,by=245+(r/2)*420;
                     if(x>=bx&&x<=bx+540&&y>=by-50&&y<=by+20){editHabit(r);return true;}
