@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
         executor.execute(() -> {
             try {
                 String u = "https://geocoding-api.open-meteo.com/v1/search?name=" + URLEncoder.encode(query, "UTF-8") + "&count=1&language=en&format=json";
-                HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                HttpURLConnection c = openConnection(u);
                 c.setConnectTimeout(12000); c.setReadTimeout(12000);
                 BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
                 StringBuilder sb = new StringBuilder(); String line;
