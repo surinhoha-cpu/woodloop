@@ -539,16 +539,17 @@ button.secondary,button.ghost,button.danger{font-size:13px}
 #aiReviewResult h3,#sentenceAIExplanation h3,.saved-ai-review h3{background:#e8efe5;color:#365746;padding:11px;border-radius:9px;margin:0 0 12px}
 #aiReviewResult h4,#sentenceAIExplanation h4,.saved-ai-review h4{border-top:1px solid var(--line);padding-top:12px;color:#365746;font-weight:750}
 #aiReviewResult p,#sentenceAIExplanation p,.saved-ai-review p{white-space:pre-wrap;line-height:1.7}
-.passage-reader{font-size:16px;line-height:1.85;user-select:text;-webkit-user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 0 18px}
+.passage-card-detail{padding:10px 8px;background:#fff}
+.passage-reader{font-size:14px;line-height:1.6;user-select:text;-webkit-user-select:text;white-space:pre-line;overflow-wrap:break-word;padding:6px 0 12px}
 .passage-reader mark{color:inherit;border-radius:3px;cursor:pointer}
-.passage-palette{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 18px}
-.passage-palette button{width:30px;height:30px;padding:0;border-radius:50%;border:1px solid #ccd5ca;color:var(--ink)}
+.passage-palette{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:4;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin:0 0 12px;background:#fff}
+.passage-palette button{box-sizing:border-box;flex:0 0 26px;width:26px;height:26px;min-width:0;min-height:0;max-height:26px;padding:0;border-radius:50%;border:1px solid #ccd5ca;color:var(--ink);line-height:1}
 .passage-palette button:last-child{margin-left:auto;background:#f4f5f2}
 </style>
 </head>
 <body>
 <header>
-  <div><div class="logo-lockup" id="logoHomeBtn" role="button" tabindex="0" aria-label="대시보드로 이동"><svg class="logo-bear" viewBox="4 6 40 40" role="img" aria-label="곰 로고"><path d="M8 18C5 15 6 9 10 8c4-1 7 2 8 6 4-2 8-2 12 0 1-4 4-7 8-6 4 1 5 7 2 10 2 3 3 6 3 10 0 9-7 15-19 15S5 37 5 28c0-4 1-7 3-10Z" fill="none" stroke="#315d48" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="25" r="1.7" fill="#315d48"/><circle cx="30" cy="25" r="1.7" fill="#315d48"/><ellipse cx="24" cy="30" rx="2.3" ry="1.7" fill="#315d48"/></svg><h1>Wordloop</h1></div><div class="sub">나만의 단어장 · 오늘 배운 단어를 오래 기억하기 <span style="font-size:10px;color:#9a9b92;margin-left:5px;white-space:nowrap">수정본 214</span></div></div>
+  <div><div class="logo-lockup" id="logoHomeBtn" role="button" tabindex="0" aria-label="대시보드로 이동"><svg class="logo-bear" viewBox="4 6 40 40" role="img" aria-label="곰 로고"><path d="M8 18C5 15 6 9 10 8c4-1 7 2 8 6 4-2 8-2 12 0 1-4 4-7 8-6 4 1 5 7 2 10 2 3 3 6 3 10 0 9-7 15-19 15S5 37 5 28c0-4 1-7 3-10Z" fill="none" stroke="#315d48" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="25" r="1.7" fill="#315d48"/><circle cx="30" cy="25" r="1.7" fill="#315d48"/><ellipse cx="24" cy="30" rx="2.3" ry="1.7" fill="#315d48"/></svg><h1>Wordloop</h1></div><div class="sub">나만의 단어장 · 오늘 배운 단어를 오래 기억하기 <span style="font-size:10px;color:#9a9b92;margin-left:5px;white-space:nowrap">수정본 215</span></div></div>
   <div class="top-actions hidden" id="topActions"><span class="account-email" id="currentAccount"></span><span class="sync-status" id="syncStatus">연결 중</span><button class="ghost refresh-app-btn" id="refreshAppBtn" type="button" aria-label="앱 새로고침" title="최신 화면으로 새로고침">↻</button><button class="ghost" id="logoutBtn">로그아웃</button></div>
 </header>
 <div id="appToast" class="toast" role="status" aria-live="polite"></div>
@@ -1512,9 +1513,10 @@ let passageSelection=null;
 function passageReaderHTML(p){
  const raw=String(p.text||'');
  const marks=(Array.isArray(p.highlights)?p.highlights:[]).filter(m=>Number.isInteger(m.start)&&Number.isInteger(m.end)&&m.start>=0&&m.end<=raw.length&&m.end>m.start&&raw.slice(m.start,m.end)===m.quote&&passageColors.includes(m.color)).sort((a,b)=>a.start-b.start);
+ const display=raw.replace(/\r\n/g,' \n').replace(/[^\S\n]*\n[^\S\n]*/g,(part,offset,whole)=>{const before=whole.slice(0,offset),after=whole.slice(offset+part.length);return /\n[ \t]*$/.test(before)||/^[ \t]*\n/.test(after)?part:part.replace(/\n/g,' ');});
  let html='',at=0;
- for(const m of marks){if(m.start<at)continue;html+=esc(raw.slice(at,m.start))+'<mark data-reader-mark="'+m.start+'" style="background:'+m.color+'">'+esc(raw.slice(m.start,m.end))+'</mark>';at=m.end;}
- html+=esc(raw.slice(at));
+ for(const m of marks){if(m.start<at)continue;html+=esc(display.slice(at,m.start))+'<mark data-reader-mark="'+m.start+'" style="background:'+m.color+'">'+esc(display.slice(m.start,m.end))+'</mark>';at=m.end;}
+ html+=esc(display.slice(at));
  return '<div class="passage-reader" data-reader-id="'+esc(p.id)+'">'+html+'</div><div class="passage-palette" data-reader-palette="'+esc(p.id)+'">'+passageColors.map((color,i)=>'<button type="button" aria-label="'+['연두색','노란색','분홍색','하늘색'][i]+'" data-reader-color="'+i+'" style="background:'+color+'"></button>').join('')+'<button type="button" data-reader-clear aria-label="선택한 하이라이트 삭제">⌫</button></div>';
 }
 document.addEventListener('selectionchange',()=>{
