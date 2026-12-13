@@ -42,9 +42,11 @@ public class MainActivity extends Activity {
     private Weather weather = new Weather();
     private int battery = 100;
     private boolean batteryKnown = false;
+    private long lastWeatherFetch = 0;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (dashboard != null) dashboard.invalidate();
+            if (System.currentTimeMillis() - lastWeatherFetch > 30L * 60L * 1000L) fetchWeather();
             handler.postDelayed(this, 60000);
         }
     };
@@ -83,6 +85,7 @@ public class MainActivity extends Activity {
     }
 
     private void fetchWeather() {
+        lastWeatherFetch = System.currentTimeMillis();
         executor.execute(new Runnable() {
             @Override public void run() {
                 try {
@@ -180,6 +183,7 @@ public class MainActivity extends Activity {
     private class Dashboard extends View {
         private final Paint p = new Paint(3);
         private final Calendar cal = Calendar.getInstance();
+        private final Calendar shownMonth = Calendar.getInstance();
         private final String[] weekdays = {"SUN","MON","TUE","WED","THU","FRI","SAT"};
         private final String[] months = {"January","February","March","April","May","June","July","August","September","October","November","December"};
         private float sx, sy;
@@ -243,28 +247,29 @@ public class MainActivity extends Activity {
             text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
             text(canvas,weather.ready?"H: "+weather.high[0]+"°   L: "+weather.low[0]+"°":"Waiting for forecast",535,655,34,false,Paint.Align.LEFT);
             // Calendar, right side
-            int month=cal.get(Calendar.MONTH), year=cal.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
+            int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1140;
-            text(canvas,months[month]+" "+year, cx,205,54,true,Paint.Align.CENTER);
-            text(canvas,"‹",890,207,70,false,Paint.Align.CENTER); text(canvas,"›",1390,207,70,false,Paint.Align.CENTER);
+            text(canvas,months[month]+" "+year, cx,205,48,true,Paint.Align.CENTER);
+            text(canvas,"‹",890,207,62,false,Paint.Align.CENTER); text(canvas,"›",1390,207,62,false,Paint.Align.CENTER);
             float startX=890, cell=82, headY=270, rowY=340, rowH=80;
-            for(int i=0;i<7;i++) text(canvas,weekdays[i].substring(0,1),startX+i*cell,headY,34,false,Paint.Align.CENTER);
-            Calendar first=(Calendar)cal.clone(); first.set(Calendar.DAY_OF_MONTH,1);
-            int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+            for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,23,true,Paint.Align.CENTER);
+            Calendar first=(Calendar)shownMonth.clone(); first.set(Calendar.DAY_OF_MONTH,1);
+            int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=shownMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
             for(int d=1;d<=days;d++) {
                 int pos=offset+d-1, col=pos%7, row=pos/7;
                 float x=startX+col*cell, y=rowY+row*rowH;
-                if(d==today) {
+                if(d==today && month==cal.get(Calendar.MONTH) && year==cal.get(Calendar.YEAR)) {
                     p.setColor(Color.BLACK); p.setStyle(Paint.Style.FILL); canvas.drawRoundRect(new RectF(x-33,y-42,x+33,y+17),10,10,p);
                     p.setColor(Color.WHITE); p.setTextSize(39); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextAlign(Paint.Align.CENTER); canvas.drawText(""+d,x,y,p);
                 } else text(canvas,""+d,x,y,39,false,Paint.Align.CENTER);
             }
             // Only one divider above the compact forecast. No decorative vertical separators.
             line(canvas,75,735,1365,735,2);
-            String[] days={"MON","TUE","WED"};
             for(int i=0;i<3;i++) {
+                Calendar forecastDay = Calendar.getInstance(); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
+                String dayLabel = weekdays[forecastDay.get(Calendar.DAY_OF_WEEK)-1];
                 float x=300+i*420;
-                text(canvas,days[i],x,790,30,true,Paint.Align.CENTER);
+                text(canvas,dayLabel,x,790,24,true,Paint.Align.CENTER);
                 icon(canvas,weather.ready?weather.forecastCode[i]:0,x,842,20);
                 String temps=weather.ready?weather.high[i]+"° / "+weather.low[i]+"°":"--° / --°";
                 text(canvas,temps,x,900,30,false,Paint.Align.CENTER);
@@ -275,7 +280,9 @@ public class MainActivity extends Activity {
             if(e.getAction()==MotionEvent.ACTION_UP) {
                 float x=e.getX()/sx, y=e.getY()/sy;
                 if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
-                if(x>820 && y<245) { // Month navigation can be added after the live calendar baseline is verified.
+                if(x>820 && y<245) {
+                    if (x<1030) shownMonth.add(Calendar.MONTH, -1);
+                    else if (x>1280) shownMonth.add(Calendar.MONTH, 1);
                     invalidate(); return true;
                 }
             }
