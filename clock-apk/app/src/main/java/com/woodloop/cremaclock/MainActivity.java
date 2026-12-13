@@ -145,12 +145,12 @@ public class MainActivity extends Activity {
         private int chosen=30; private long remaining=1800000, deadline=0;
         private final Runnable timerTick=new Runnable(){ public void run(){ if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()); if(remaining==0){running=false; completed=true; android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,80); tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,500); handler.postDelayed(()->tone.release(),700);} if(page==1 || completed) invalidate(); if(running) handler.postDelayed(this,Math.max(1,remaining%1000L==0?1000L:remaining%1000L)); } }};
         private void drawFocus(Canvas c){
-            float x=678,y=535,r=270;
+            float x=698,y=535,r=270;
             if(completed){
-                p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(250,220,1090,950),19,19,p);
+                p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(278,220,1118,950),19,19,p);
                 p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);c.drawCircle(x,390,40,p);c.drawLine(x-18,390,x-4,404,p);c.drawLine(x-4,404,x+22,376,p);p.setStyle(Paint.Style.FILL);
                 whiteText(c,"Time's up!",x,550,70,true);whiteText(c,"Focus session complete",x,620,38,false);
-                p.setColor(Color.WHITE);c.drawRoundRect(new RectF(480,740,860,850),10,10,p);text(c,"Done",x,810,42,true,Paint.Align.CENTER);return;
+                p.setColor(Color.WHITE);c.drawRoundRect(new RectF(508,740,888,850),10,10,p);text(c,"Done",x,810,42,true,Paint.Align.CENTER);return;
             }
             text(c,"Focus timer",x,140,55,true,Paint.Align.CENTER);
             p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);
@@ -158,10 +158,10 @@ public class MainActivity extends Activity {
             p.setColor(Color.WHITE);c.drawCircle(x,y,185,p);
             for(int i=0;i<12;i++){double a=i*Math.PI/6;text(c,i==0?"60":""+(i*5),x+(float)Math.sin(a)*310,y-(float)Math.cos(a)*310+8,23,false,Paint.Align.CENTER);}
             long seconds=(remaining+999)/1000;text(c,String.format(Locale.ENGLISH,"%02d:%02d",seconds/60,seconds%60),x,y+28,90,true,Paint.Align.CENTER);
-            text(c,"Reset",458,960,48,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",898,960,48,true,Paint.Align.CENTER);
+            text(c,"Reset",478,960,48,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",918,960,48,true,Paint.Align.CENTER);
         }
         private void whiteText(Canvas c,String s,float x,float y,float size,boolean bold){p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);p.setTextSize(size);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);}
-        private void adjustDial(float x,float y){double a=Math.atan2(x-678,535-y);if(a<0)a+=2*Math.PI;chosen=Math.max(5,Math.min(60,(int)Math.round(a*12/(2*Math.PI))*5));if(a<0.12)chosen=60;remaining=chosen*60000L;invalidate();}
+        private void adjustDial(float x,float y){double a=Math.atan2(x-698,535-y);if(a<0)a+=2*Math.PI;chosen=Math.max(5,Math.min(60,(int)Math.round(a*12/(2*Math.PI))*5));if(a<0.12)chosen=60;remaining=chosen*60000L;invalidate();}
         Dashboard(Context c) { super(c); setLayerType(View.LAYER_TYPE_SOFTWARE, null); page=Math.max(0,Math.min(3,getPreferences(0).getInt("last_page",0))); migrate(); }
 
         private void text(Canvas c, String s, float x, float y, float size, boolean bold, Paint.Align align) {
@@ -202,18 +202,18 @@ public class MainActivity extends Activity {
             for(int d=0;d<10;d++) digitWidth=Math.max(digitWidth,p.measureText(String.valueOf(d)));
             float colonHalf=p.measureText(":")/2f;
             float inner=colonHalf+digitWidth/2f;
-            text(canvas,time.substring(0,1),678-inner-digitWidth,490,390,true,Paint.Align.CENTER);
-            text(canvas,time.substring(1,2),678-inner,490,390,true,Paint.Align.CENTER);
-            text(canvas,":",678,490,390,true,Paint.Align.CENTER);
-            text(canvas,time.substring(3,4),678+inner,490,390,true,Paint.Align.CENTER);
-            text(canvas,time.substring(4,5),678+inner+digitWidth,490,390,true,Paint.Align.CENTER);
-            text(canvas,city+"  ›",678,555,34,false,Paint.Align.CENTER);
+            text(canvas,time.substring(0,1),698-inner-digitWidth,490,390,true,Paint.Align.CENTER);
+            text(canvas,time.substring(1,2),698-inner,490,390,true,Paint.Align.CENTER);
+            text(canvas,":",698,490,390,true,Paint.Align.CENTER);
+            text(canvas,time.substring(3,4),698+inner,490,390,true,Paint.Align.CENTER);
+            text(canvas,time.substring(4,5),698+inner+digitWidth,490,390,true,Paint.Align.CENTER);
+            text(canvas,city+"  ›",698,555,34,false,Paint.Align.CENTER);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
-            float cx=678;
+            float cx=698;
             text(canvas,months[month]+" "+year, cx,690,34,true,Paint.Align.CENTER);
-            text(canvas,"‹",448,690,42,false,Paint.Align.CENTER); text(canvas,"›",908,690,42,false,Paint.Align.CENTER);
-            float startX=408, cell=90, headY=745, rowY=790, rowH=43;
+            text(canvas,"‹",468,690,42,false,Paint.Align.CENTER); text(canvas,"›",928,690,42,false,Paint.Align.CENTER);
+            float startX=428, cell=90, headY=745, rowY=790, rowH=43;
 
             for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,18,true,Paint.Align.CENTER);
             Calendar first=(Calendar)shownMonth.clone(); first.set(Calendar.DAY_OF_MONTH,1);
@@ -250,7 +250,7 @@ public class MainActivity extends Activity {
         private void migrate(){android.content.SharedPreferences prefs=getPreferences(0);if(prefs.getBoolean("monthly_migrated",false))return;android.content.SharedPreferences.Editor ed=prefs.edit();java.util.HashSet<String> found=new java.util.HashSet<>();for(String key:prefs.getAll().keySet())if(key.matches("habit_[0-9]+_[0-9]+_[0-3]_[0-9]+")&&Boolean.TRUE.equals(prefs.getAll().get(key))){String[] z=key.split("_");found.add(z[1]+"_"+z[2]+"_"+z[3]);}for(int r=0;r<4;r++)if(prefs.contains("habit_name_"+r))found.add(monthKey(habitMonth)+"_"+r);for(String k:found){int r=Integer.parseInt(k.substring(k.lastIndexOf('_')+1));ed.putString("monthly_name_"+k,prefs.getString("habit_name_"+r,"Habit "+(r+1)));ed.putInt("monthly_icon_"+k,prefs.getInt("habit_icon_"+r,0));}ed.putBoolean("monthly_migrated",true).apply();}
         private int elapsed(Calendar m){Calendar now=Calendar.getInstance(TimeZone.getTimeZone(cityTimeZone));int diff=(m.get(Calendar.YEAR)-now.get(Calendar.YEAR))*12+m.get(Calendar.MONTH)-now.get(Calendar.MONTH);return diff>0?0:diff==0?now.get(Calendar.DAY_OF_MONTH):m.getActualMaximum(Calendar.DAY_OF_MONTH);}
         private int rate(Calendar m,int r){int days=elapsed(m),done=0;for(int d=1;d<=days;d++)if(getPreferences(0).getBoolean("habit_"+monthKey(m)+"_"+r+"_"+d,false))done++;return days==0?0:Math.round(100f*done/days);}
-        private void drawProgress(Canvas c){text(c,"Habit progress",678,158,45,true,Paint.Align.CENTER);int start=progressMonth.get(Calendar.MONTH)/6*6;int year=progressMonth.get(Calendar.YEAR);text(c,months[start].substring(0,3)+" – "+months[start+5].substring(0,3)+" "+year,678,220,32,false,Paint.Align.CENTER);text(c,"‹",428,220,48,false,Paint.Align.CENTER);text(c,"›",928,220,48,false,Paint.Align.CENTER);for(int i=0;i<6;i++){Calendar m=(Calendar)progressMonth.clone();m.set(Calendar.DAY_OF_MONTH,1);m.set(Calendar.MONTH,start+i);float x=94+(i%2)*652,y=299+(i/2)*263;String label=months[start+i].substring(0,3).toUpperCase(Locale.ENGLISH);text(c,label,x,y,36,true,Paint.Align.LEFT);if(monthKey(m).equals(monthKey(cal))){p.setColor(Color.BLACK);c.drawCircle(x+30,y+17,7,p);}int count=0,sum=0;for(int r=0;r<4;r++){String n=getPreferences(0).getString(nameKey(m,r),"");if(n.isEmpty())continue;int v=rate(m,r);sum+=v;float yy=y+65+count*43;count++;if(n.length()>14)n=n.substring(0,13)+"…";text(c,n,x,yy,25,false,Paint.Align.LEFT);if(elapsed(m)>0){for(int d=0;d<10;d++){p.setColor(d<Math.round(v/10f)?Color.BLACK:0xffaaaaaa);p.setStyle(d<Math.round(v/10f)?Paint.Style.FILL:Paint.Style.STROKE);p.setStrokeWidth(2.3f);c.drawCircle(x+198+d*24.5f,yy-9,7.2f,p);}p.setStyle(Paint.Style.FILL);text(c,v+"%",x+510,yy,25,false,Paint.Align.RIGHT);}}if(elapsed(m)>0){if(count>0)text(c,Math.round((float)sum/count)+"%",x+510,y,32,false,Paint.Align.RIGHT);else text(c,"No data",x,y+65,25,false,Paint.Align.LEFT);}}}
+        private void drawProgress(Canvas c){text(c,"Habit progress",698,158,45,true,Paint.Align.CENTER);int start=progressMonth.get(Calendar.MONTH)/6*6;int year=progressMonth.get(Calendar.YEAR);text(c,months[start].substring(0,3)+" – "+months[start+5].substring(0,3)+" "+year,698,220,32,false,Paint.Align.CENTER);text(c,"‹",448,220,48,false,Paint.Align.CENTER);text(c,"›",948,220,48,false,Paint.Align.CENTER);for(int i=0;i<6;i++){Calendar m=(Calendar)progressMonth.clone();m.set(Calendar.DAY_OF_MONTH,1);m.set(Calendar.MONTH,start+i);float x=114+(i%2)*652,y=299+(i/2)*263;String label=months[start+i].substring(0,3).toUpperCase(Locale.ENGLISH);if(monthKey(m).equals(monthKey(cal))){p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(36);float labelWidth=p.measureText(label);p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x-8,y-35,x+labelWidth+8,y+8),6,6,p);whiteText(c,label,x+labelWidth/2,y,36,true);}else text(c,label,x,y,36,true,Paint.Align.LEFT);int count=0,sum=0;for(int r=0;r<4;r++){String n=getPreferences(0).getString(nameKey(m,r),"");if(n.isEmpty())continue;int v=rate(m,r);sum+=v;float yy=y+65+count*43;count++;if(n.length()>14)n=n.substring(0,13)+"…";text(c,n,x,yy,25,false,Paint.Align.LEFT);if(elapsed(m)>0){for(int d=0;d<10;d++){p.setColor(d<Math.round(v/10f)?Color.BLACK:0xffaaaaaa);p.setStyle(d<Math.round(v/10f)?Paint.Style.FILL:Paint.Style.STROKE);p.setStrokeWidth(2.3f);c.drawCircle(x+198+d*24.5f,yy-9,7.2f,p);}p.setStyle(Paint.Style.FILL);text(c,v+"%",x+510,yy,25,false,Paint.Align.RIGHT);}}if(elapsed(m)>0){if(count>0)text(c,Math.round((float)sum/count)+"%",x+510,y,32,false,Paint.Align.RIGHT);else text(c,"No data",x,y+65,25,false,Paint.Align.LEFT);}}}
         private void copyPrevious(){Calendar prev=(Calendar)habitMonth.clone();prev.set(Calendar.DAY_OF_MONTH,1);prev.add(Calendar.MONTH,-1);new AlertDialog.Builder(MainActivity.this, AlertDialog.THEME_HOLO_LIGHT).setTitle("Copy previous month?").setMessage("Only empty habit slots will be filled. Records stay unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Copy",(a,b)->{android.content.SharedPreferences prefs=getPreferences(0);android.content.SharedPreferences.Editor ed=prefs.edit();for(int r=0;r<4;r++)if(habitName(r).isEmpty()){String n=prefs.getString(nameKey(prev,r),"");if(!n.isEmpty())ed.putString(nameKey(habitMonth,r),n).putInt(iconKey(habitMonth,r),prefs.getInt(iconKey(prev,r),0));}ed.apply();invalidate();}).show();}
         private void backup(){final EditText e=new EditText(new android.view.ContextThemeWrapper(MainActivity.this,android.R.style.Theme_Holo_Light));e.setTextColor(Color.BLACK);e.setHintTextColor(0xff666666);e.setMinLines(5);JSONObject j=new JSONObject();try{for(java.util.Map.Entry<String,?> item:getPreferences(0).getAll().entrySet())if(item.getKey().startsWith("habit_")||item.getKey().startsWith("monthly_"))j.put(item.getKey(),item.getValue());}catch(Exception ignored){}e.setText(j.toString());new AlertDialog.Builder(MainActivity.this, AlertDialog.THEME_HOLO_LIGHT).setTitle("Habit backup / restore").setView(e).setNeutralButton("Copy",(a,b)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(android.content.ClipData.newPlainText("Habit backup",e.getText().toString()));}).setNegativeButton("Close",null).setPositiveButton("Restore",(a,b)->{try{JSONObject data=new JSONObject(e.getText().toString());android.content.SharedPreferences.Editor ed=getPreferences(0).edit();java.util.Iterator<String> keys=data.keys();while(keys.hasNext()){String k=keys.next();Object v=data.get(k);if(!(k.startsWith("habit_")||k.startsWith("monthly_")))continue;if(v instanceof Boolean)ed.putBoolean(k,(Boolean)v);else if(v instanceof Integer)ed.putInt(k,(Integer)v);else if(v instanceof String)ed.putString(k,(String)v);}new AlertDialog.Builder(MainActivity.this, AlertDialog.THEME_HOLO_LIGHT).setTitle("Merge backup into current records?").setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,f)->{ed.apply();invalidate();}).show();}catch(Exception ex){new AlertDialog.Builder(MainActivity.this, AlertDialog.THEME_HOLO_LIGHT).setMessage("Invalid backup").setPositiveButton("OK",null).show();}}).show();}
         private void editHabit(int r){
@@ -284,12 +284,12 @@ public class MainActivity extends Activity {
             }p.setStyle(Paint.Style.FILL);c.restore();
         }
         private void drawHabits(Canvas c){
-            text(c,"Habit tracker",678,140,43,true,Paint.Align.CENTER);p.setColor(0xff777777);for(int j=0;j<3;j++)c.drawCircle(1250+j*14,135,3.5f,p);
-            text(c,months[habitMonth.get(Calendar.MONTH)]+" "+habitMonth.get(Calendar.YEAR),678,205,38,false,Paint.Align.CENTER);
-            text(c,"‹",428,205,48,false,Paint.Align.CENTER);text(c,"›",928,205,48,false,Paint.Align.CENTER);
+            text(c,"Habit tracker",698,140,43,true,Paint.Align.CENTER);p.setColor(0xff777777);for(int j=0;j<3;j++)c.drawCircle(1250+j*14,135,3.5f,p);
+            text(c,months[habitMonth.get(Calendar.MONTH)]+" "+habitMonth.get(Calendar.YEAR),698,205,38,false,Paint.Align.CENTER);
+            text(c,"‹",448,205,48,false,Paint.Align.CENTER);text(c,"›",948,205,48,false,Paint.Align.CENTER);
             int days=habitMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
             for(int r=0;r<4;r++){
-                float x=100+(r%2)*620,y=285+(r/2)*420;
+                float x=120+(r%2)*620,y=285+(r/2)*420;
                 String name=habitName(r);if(name.isEmpty())name="+ Add habit";if(name.length()>24)name=name.substring(0,24)+"…";
                 int icon=getPreferences(0).getInt(iconKey(habitMonth,r),0); if(icon>0)drawHabitIcon(c,icon,x+20,y-15); text(c,name,x+(icon>0?55:0),y,38,true,Paint.Align.LEFT);
                 for(int d=1;d<=days;d++){
@@ -305,30 +305,30 @@ public class MainActivity extends Activity {
             float x=(e.getX()-(getWidth()-1440f*sx)/2)/sx,y=(e.getY()-(getHeight()-1080f*sx)/2)/sx;
             int a=e.getAction();
 
-            if(a==MotionEvent.ACTION_DOWN && page==1 && !completed && !running && Math.abs(Math.hypot(x-678,y-535)-270)<100){dragging=true;adjustDial(x,y);return true;}
+            if(a==MotionEvent.ACTION_DOWN && page==1 && !completed && !running && Math.abs(Math.hypot(x-698,y-535)-270)<100){dragging=true;adjustDial(x,y);return true;}
             if(a==MotionEvent.ACTION_MOVE && dragging){adjustDial(x,y);return true;}
             if(a==MotionEvent.ACTION_CANCEL){dragging=false;return true;}
             if(a!=MotionEvent.ACTION_UP)return true;
             if(dragging){dragging=false;return true;}
             if(x>=1356&&y>=98&&y<658){page=(int)((y-98)/140);getPreferences(0).edit().putInt("last_page",page).apply();invalidate();return true;}
             if(x<700&&y<105){shownMonth.setTimeInMillis(System.currentTimeMillis());habitMonth.setTimeInMillis(System.currentTimeMillis());progressMonth.setTimeInMillis(System.currentTimeMillis());invalidate();return true;}
-            if(page==3){if(y>170&&y<255){progressMonth.set(Calendar.DAY_OF_MONTH,1);if(x>358&&x<498)progressMonth.add(Calendar.MONTH,-6);else if(x>858&&x<998)progressMonth.add(Calendar.MONTH,6);invalidate();}return true;}
+            if(page==3){if(y>170&&y<255){progressMonth.set(Calendar.DAY_OF_MONTH,1);if(x>378&&x<518)progressMonth.add(Calendar.MONTH,-6);else if(x>878&&x<1018)progressMonth.add(Calendar.MONTH,6);invalidate();}return true;}
             if(page==0){
                 if(x>350&&x<990&&y>510&&y<600)showCityPicker();
-                else if(y>640&&y<725){if(x>378&&x<518)shownMonth.add(Calendar.MONTH,-1);else if(x>838&&x<978)shownMonth.add(Calendar.MONTH,1);invalidate();}
+                else if(y>640&&y<725){if(x>398&&x<538)shownMonth.add(Calendar.MONTH,-1);else if(x>858&&x<998)shownMonth.add(Calendar.MONTH,1);invalidate();}
             }else if(page==1){
-                if(completed){if(y>740&&y<850&&x>480&&x<860){completed=false;remaining=chosen*60000L;invalidate();}return true;}
-                if(y>890&&y<1030&&x>250&&x<1090){
-                    if(x<678){running=false;handler.removeCallbacks(timerTick);remaining=chosen*60000L;}
+                if(completed){if(y>740&&y<850&&x>508&&x<888){completed=false;remaining=chosen*60000L;invalidate();}return true;}
+                if(y>890&&y<1030&&x>270&&x<1110){
+                    if(x<698){running=false;handler.removeCallbacks(timerTick);remaining=chosen*60000L;}
                     else if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime());running=false;handler.removeCallbacks(timerTick);if(remaining==0)completed=true;}
                     else{if(remaining==0)remaining=chosen*60000L;deadline=android.os.SystemClock.elapsedRealtime()+remaining;running=true;handler.post(timerTick);}
                     invalidate();
                 }
             }else{
                 if(x>1190&&y>100&&y<165){new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setItems(new String[]{"Copy previous month","Backup / Restore"},(dialog,i)->{if(i==0)copyPrevious();else backup();}).show();return true;}
-                if(y>160&&y<245){habitMonth.set(Calendar.DAY_OF_MONTH,1);if(x>358&&x<498)habitMonth.add(Calendar.MONTH,-1);else if(x>858&&x<998)habitMonth.add(Calendar.MONTH,1);invalidate();return true;}
+                if(y>160&&y<245){habitMonth.set(Calendar.DAY_OF_MONTH,1);if(x>378&&x<518)habitMonth.add(Calendar.MONTH,-1);else if(x>878&&x<1018)habitMonth.add(Calendar.MONTH,1);invalidate();return true;}
                 for(int r=0;r<4;r++){
-                    float bx=100+(r%2)*620,by=285+(r/2)*420;
+                    float bx=120+(r%2)*620,by=285+(r/2)*420;
                     if(x>=bx&&x<=bx+540&&y>=by-50&&y<=by+20){editHabit(r);return true;}
                     for(int d=1;d<=habitMonth.getActualMaximum(Calendar.DAY_OF_MONTH);d++){
                         float cx=bx+30+(d-1)%8*68,cy=by+68+(d-1)/8*66;
