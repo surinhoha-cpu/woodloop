@@ -182,11 +182,11 @@ public class MainActivity extends Activity {
             shownMonth.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
             cal.setTimeInMillis(System.currentTimeMillis());
             String date = new java.text.SimpleDateFormat("EEEE, MMMM d",Locale.ENGLISH) {{ setTimeZone(TimeZone.getTimeZone(cityTimeZone)); }}.format(cal.getTime());
-            if(page==0) text(canvas,date,75,85,32,false,Paint.Align.LEFT);
+            text(canvas,date,75,85,32,false,Paint.Align.LEFT);
             if (batteryKnown) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(1110,60,1162,88),4,4,p); canvas.drawRect(1163,68,1169,80,p);
-                p.setStyle(Paint.Style.FILL); canvas.drawRect(1115,65,1115+42*battery/100f,83,p);
-                text(canvas,battery+"%",1185,84,30,false,Paint.Align.LEFT);
+                p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.2f); canvas.drawRoundRect(new RectF(1215,63,1257,85),3,3,p); canvas.drawRect(1258,69,1263,79,p);
+                p.setStyle(Paint.Style.FILL); canvas.drawRect(1219,67,1219+34*battery/100f,81,p);
+                text(canvas,battery+"%",1332,82,24,false,Paint.Align.RIGHT);
             }
             drawTabs(canvas);
             if(page==1){drawFocus(canvas);canvas.restore();return;}
@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
             }p.setStyle(Paint.Style.FILL);c.restore();
         }
         private void drawHabits(Canvas c){
-            text(c,"Habit tracker",670,100,48,true,Paint.Align.CENTER);
+            text(c,"Habit tracker",670,100,43,true,Paint.Align.CENTER);
             text(c,months[habitMonth.get(Calendar.MONTH)]+" "+habitMonth.get(Calendar.YEAR),670,165,38,false,Paint.Align.CENTER);
             text(c,"‹",420,165,48,false,Paint.Align.CENTER);text(c,"›",920,165,48,false,Paint.Align.CENTER);
             int days=habitMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
