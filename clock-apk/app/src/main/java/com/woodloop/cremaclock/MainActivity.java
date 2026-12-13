@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
                         .putInt("forecast_code_0", w.forecastCode[0]).putInt("forecast_code_1", w.forecastCode[1]).putInt("forecast_code_2", w.forecastCode[2]).apply();
                 } catch (Exception e) {
                     String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ENGLISH);
-                    if (message.contains("ssl") || message.contains("handshake") || message.contains("tls")) weatherStatus = "Secure connection failed";
+                    if (message.contains("ssl") || message.contains("handshake") || message.contains("tls")) weatherStatus = "TLS: " + e.getClass().getSimpleName();
                     else if (message.contains("http")) weatherStatus = "Weather service error";
                     else weatherStatus = "Weather error: " + e.getClass().getSimpleName();
                 } finally {
@@ -222,7 +222,8 @@ public class MainActivity extends Activity {
                 JSONObject place = results.getJSONObject(0);
                 final String name = place.getString("name");
                 final double lat = place.getDouble("latitude"), lon = place.getDouble("longitude");
-                runOnUiThread(() -> setCity(name, lat, lon, cityTimeZone));
+                final String zone = place.optString("timezone", cityTimeZone);
+                runOnUiThread(() -> setCity(name, lat, lon, zone));
             } catch (Exception e) {
                 runOnUiThread(() -> new AlertDialog.Builder(this).setMessage("Could not find that city. Check the spelling and connection.").setPositiveButton("OK", null).show());
             }
@@ -307,11 +308,11 @@ public class MainActivity extends Activity {
             text(canvas,time,78,385,270,true,Paint.Align.LEFT);
             text(canvas,"⌖  "+city+"  ⌄",86,475,48,false,Paint.Align.LEFT);
             // Current weather block
-            icon(canvas,weather.ready?weather.code:0,160,610,42);
+            if (weather.ready) icon(canvas,weather.code,160,610,42);
             text(canvas,weather.ready?weather.temp+"°":"--°",265,658,116,true,Paint.Align.LEFT);
             line(canvas,490,545,490,680,3);
             text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
-            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,535,655,34,false,Paint.Align.LEFT);
+            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,535,655,23,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1115;
@@ -330,15 +331,15 @@ public class MainActivity extends Activity {
                 } else text(canvas,""+d,x,y,39,false,Paint.Align.CENTER);
             }
             // Only one divider above the compact forecast. No decorative vertical separators.
-            line(canvas,75,735,1365,735,2);
+            line(canvas,75,945,1365,945,2);
             for(int i=0;i<3;i++) {
                 Calendar forecastDay = Calendar.getInstance(TimeZone.getTimeZone(cityTimeZone)); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
                 String dayLabel = weekdays[forecastDay.get(Calendar.DAY_OF_WEEK)-1];
                 float x=300+i*420;
-                text(canvas,dayLabel,x,790,24,true,Paint.Align.CENTER);
-                icon(canvas,weather.ready?weather.forecastCode[i]:0,x,842,20);
+                text(canvas,dayLabel,x-105,1008,18,true,Paint.Align.CENTER);
+                if (weather.ready) icon(canvas,weather.forecastCode[i],x-35,1001,13);
                 String temps=weather.ready?weather.high[i]+"° / "+weather.low[i]+"°":"--° / --°";
-                text(canvas,temps,x,900,30,false,Paint.Align.CENTER);
+                text(canvas,temps,x+65,1008,22,false,Paint.Align.CENTER);
             }
             canvas.restore();
         }
