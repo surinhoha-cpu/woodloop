@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private String city = "Perth";
+    private String cityTimeZone = "Australia/Perth";
     private double latitude = -31.9523, longitude = 115.8613;
     private Weather weather = new Weather();
     private int battery = 100;
@@ -72,6 +73,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         hideSystemUi();
         city = getPreferences(0).getString("city", "Perth");
+        cityTimeZone = getPreferences(0).getString("city_timezone", "Australia/Perth");
         if (getPreferences(0).getBoolean("weather_ready", false)) {
             weather.ready = true;
             weather.temp = getPreferences(0).getInt("weather_temp", 0);
@@ -188,9 +190,9 @@ public class MainActivity extends Activity {
         final String[] choices = {"Perth", "Melbourne", "Seoul", "Search another city"};
         new AlertDialog.Builder(this).setTitle("Choose city")
             .setItems(choices, (dialog, which) -> {
-                if (which == 0) setCity("Perth", -31.9523, 115.8613);
-                else if (which == 1) setCity("Melbourne", -37.8136, 144.9631);
-                else if (which == 2) setCity("Seoul", 37.5665, 126.9780);
+                if (which == 0) setCity("Perth", -31.9523, 115.8613, "Australia/Perth");
+                else if (which == 1) setCity("Melbourne", -37.8136, 144.9631, "Australia/Melbourne");
+                else if (which == 2) setCity("Seoul", 37.5665, 126.9780, "Asia/Seoul");
                 else showCustomCity();
             }).show();
     }
@@ -220,16 +222,16 @@ public class MainActivity extends Activity {
                 JSONObject place = results.getJSONObject(0);
                 final String name = place.getString("name");
                 final double lat = place.getDouble("latitude"), lon = place.getDouble("longitude");
-                runOnUiThread(() -> setCity(name, lat, lon));
+                runOnUiThread(() -> setCity(name, lat, lon, cityTimeZone));
             } catch (Exception e) {
                 runOnUiThread(() -> new AlertDialog.Builder(this).setMessage("Could not find that city. Check the spelling and connection.").setPositiveButton("OK", null).show());
             }
         });
     }
 
-    private void setCity(String name, double lat, double lon) {
-        city = name; latitude = lat; longitude = lon;
-        getPreferences(0).edit().putString("city", city).putLong("lat", Double.doubleToLongBits(lat)).putLong("lon", Double.doubleToLongBits(lon)).apply();
+    private void setCity(String name, double lat, double lon, String timeZone) {
+        city = name; latitude = lat; longitude = lon; cityTimeZone = timeZone;
+        getPreferences(0).edit().putString("city", city).putString("city_timezone", cityTimeZone).putLong("lat", Double.doubleToLongBits(lat)).putLong("lon", Double.doubleToLongBits(lon)).apply();
         weather = new Weather();
         dashboard.invalidate();
         fetchWeather();
@@ -290,6 +292,8 @@ public class MainActivity extends Activity {
             canvas.save(); canvas.translate((w-1440f*fit)/2f,(h-1080f*fit)/2f); canvas.scale(fit,fit);
             p.setColor(Color.WHITE); canvas.drawColor(Color.WHITE);
             p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(20,20,1420,1060),42,42,p); p.setStyle(Paint.Style.FILL);
+            cal.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
+            shownMonth.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
             cal.setTimeInMillis(System.currentTimeMillis());
             String date = String.format(Locale.ENGLISH, "%s, %s %d, %d", weekdays[cal.get(Calendar.DAY_OF_WEEK)-1].substring(0,1)+weekdays[cal.get(Calendar.DAY_OF_WEEK)-1].substring(1).toLowerCase(), months[cal.get(Calendar.MONTH)].substring(0,3), cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.YEAR));
             text(canvas,date,78,98,42,false,Paint.Align.LEFT);
@@ -328,7 +332,7 @@ public class MainActivity extends Activity {
             // Only one divider above the compact forecast. No decorative vertical separators.
             line(canvas,75,735,1365,735,2);
             for(int i=0;i<3;i++) {
-                Calendar forecastDay = Calendar.getInstance(); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
+                Calendar forecastDay = Calendar.getInstance(TimeZone.getTimeZone(cityTimeZone)); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
                 String dayLabel = weekdays[forecastDay.get(Calendar.DAY_OF_WEEK)-1];
                 float x=300+i*420;
                 text(canvas,dayLabel,x,790,24,true,Paint.Align.CENTER);
