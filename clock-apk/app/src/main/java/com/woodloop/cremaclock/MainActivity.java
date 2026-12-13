@@ -104,6 +104,8 @@ public class MainActivity extends Activity {
                     JSONObject daily = root.getJSONObject("daily");
                     Weather w = new Weather();
                     w.temp = Math.round(current.getDouble("temperature_2m"));
+                    w.todayHigh = Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0));
+                    w.todayLow = Math.round(daily.getJSONArray("temperature_2m_min").getDouble(0));
                     w.code = current.getInt("weather_code");
                     JSONArray max = daily.getJSONArray("temperature_2m_max");
                     JSONArray min = daily.getJSONArray("temperature_2m_min");
@@ -176,7 +178,7 @@ public class MainActivity extends Activity {
 
     private static class Weather {
         boolean ready = false;
-        int temp = 0, code = 0;
+        int temp = 0, code = 0, todayHigh = 0, todayLow = 0;
         int[] high = {0,0,0}, low = {0,0,0}, forecastCode = {0,0,0};
     }
 
@@ -245,7 +247,7 @@ public class MainActivity extends Activity {
             text(canvas,weather.ready?weather.temp+"°":"--°",265,658,116,true,Paint.Align.LEFT);
             line(canvas,490,545,490,680,3);
             text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
-            text(canvas,weather.ready?"H: "+weather.high[0]+"°   L: "+weather.low[0]+"°":"Waiting for forecast",535,655,34,false,Paint.Align.LEFT);
+            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":"Waiting for forecast",535,655,34,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1140;
