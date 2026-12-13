@@ -103,16 +103,16 @@ public class MainActivity extends Activity {
                     JSONObject current = root.getJSONObject("current");
                     JSONObject daily = root.getJSONObject("daily");
                     Weather w = new Weather();
-                    w.temp = Math.round(current.getDouble("temperature_2m"));
-                    w.todayHigh = Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0));
-                    w.todayLow = Math.round(daily.getJSONArray("temperature_2m_min").getDouble(0));
+                    w.temp = (int) Math.round(current.getDouble("temperature_2m"));
+                    w.todayHigh = (int) Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0));
+                    w.todayLow = (int) Math.round(daily.getJSONArray("temperature_2m_min").getDouble(0));
                     w.code = current.getInt("weather_code");
                     JSONArray max = daily.getJSONArray("temperature_2m_max");
                     JSONArray min = daily.getJSONArray("temperature_2m_min");
                     JSONArray codes = daily.getJSONArray("weather_code");
                     for (int i=1; i<4 && i<max.length(); i++) {
-                        w.high[i-1] = Math.round(max.getDouble(i));
-                        w.low[i-1] = Math.round(min.getDouble(i));
+                        w.high[i-1] = (int) Math.round(max.getDouble(i));
+                        w.low[i-1] = (int) Math.round(min.getDouble(i));
                         w.forecastCode[i-1] = codes.getInt(i);
                     }
                     w.ready = true;
