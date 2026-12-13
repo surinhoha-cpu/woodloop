@@ -303,7 +303,7 @@ public class MainActivity extends Activity {
             text(canvas,time,78,385,270,true,Paint.Align.LEFT);
             text(canvas,"⌖  "+city+"  ⌄",86,475,48,false,Paint.Align.LEFT);
             // Current weather block
-            icon(canvas,weather.ready?weather.code:0,160,610,62);
+            icon(canvas,weather.ready?weather.code:0,160,610,42);
             text(canvas,weather.ready?weather.temp+"°":"--°",265,658,116,true,Paint.Align.LEFT);
             line(canvas,490,545,490,680,3);
             text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
