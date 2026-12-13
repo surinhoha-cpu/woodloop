@@ -36,6 +36,6 @@ jobs:
           sha256sum crema-clock.apk > crema-clock.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: crema-clock-apk-rebuild
+          name: crema-clock-apk-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
