@@ -28,8 +28,14 @@ jobs:
       - name: Build debug APK
         working-directory: clock-apk
         run: gradle --no-daemon assembleDebug
+      - name: Prepare APK and SHA-256 checksum
+        run: |
+          mkdir -p dist
+          cp clock-apk/app/build/outputs/apk/debug/app-debug.apk dist/crema-clock.apk
+          cd dist
+          sha256sum crema-clock.apk > crema-clock.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: crema-clock-apk
-          path: clock-apk/app/build/outputs/apk/debug/app-debug.apk
+          name: crema-clock-apk-rebuild
+          path: dist/*
           if-no-files-found: error
