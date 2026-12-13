@@ -222,7 +222,7 @@ public class MainActivity extends Activity {
             for(int i=0;i<3;i++){
                 float y=98+i*140;
                 p.setColor(page==i?Color.BLACK:Color.WHITE);
-                c.drawRoundRect(new RectF(1356,y,1440,y+140),5,5,p); if(page!=i){p.setColor(0xff999999);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawRect(1330,y,1440,y+112,p);p.setStyle(Paint.Style.FILL);}
+                c.drawRoundRect(new RectF(1356,y,1440,y+140),5,5,p); if(page!=i){p.setColor(0xff999999);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawRoundRect(new RectF(1356,y,1440,y+140),5,5,p);p.setStyle(Paint.Style.FILL);}
                 p.setColor(page==i?Color.WHITE:Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);
                 float x=1398,m=y+70;
                 if(i==0){c.drawLine(x-21,m,x,m-20,p);c.drawLine(x,m-20,x+21,m,p);c.drawRect(x-15,m,x+15,m+20,p);}
@@ -236,15 +236,12 @@ public class MainActivity extends Activity {
         private void editHabit(int r){
             EditText e=new EditText(MainActivity.this);e.setSingleLine(true);e.setText(habitName(r));e.setSelectAllOnFocus(true);
             LinearLayout layout=new LinearLayout(MainActivity.this);layout.setOrientation(1);layout.addView(e);
-            android.widget.Spinner picker=new android.widget.Spinner(MainActivity.this);
             String[] names={"None","Book","Exercise","Study","Walking","Water","Coffee","Sleep","Heart","Meal","Vitamins","Savings","Morning","Night","Language"};
-            picker.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_spinner_dropdown_item,names){
-                private View iconRow(int position){LinearLayout row=new LinearLayout(MainActivity.this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);View preview=new View(MainActivity.this){protected void onDraw(Canvas c){c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(getWidth()/60f,getWidth()/60f);drawHabitIcon(c,position,0,0);c.restore();}};row.addView(preview,new LinearLayout.LayoutParams(48,48));TextView label=new TextView(MainActivity.this);label.setText(names[position]);label.setTextSize(16);row.addView(label);return row;}
-                public View getView(int position,View convert,android.view.ViewGroup parent){return iconRow(position);}
-                public View getDropDownView(int position,View convert,android.view.ViewGroup parent){return iconRow(position);}
-            });
-            picker.setSelection(getPreferences(0).getInt("habit_icon_"+r,0));layout.addView(picker);
-            new AlertDialog.Builder(MainActivity.this).setTitle("Edit habit").setView(layout).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{getPreferences(0).edit().putString("habit_name_"+r,e.getText().toString().trim()).putInt("habit_icon_"+r,picker.getSelectedItemPosition()).apply();invalidate();}).show();
+            final int[] selected={getPreferences(0).getInt("habit_icon_"+r,0)};
+            TextView label=new TextView(MainActivity.this);label.setText("Choose icon");layout.addView(label);
+            android.widget.Button choose=new android.widget.Button(MainActivity.this);choose.setText(names[selected[0]]+"  >");layout.addView(choose);
+            choose.setOnClickListener(v->new AlertDialog.Builder(MainActivity.this).setTitle("Choose icon").setSingleChoiceItems(names,selected[0],(d,i)->{selected[0]=i;choose.setText(names[i]+"  >");d.dismiss();}).setNegativeButton("Cancel",null).show());
+            new AlertDialog.Builder(MainActivity.this).setTitle("Edit habit").setView(layout).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{getPreferences(0).edit().putString("habit_name_"+r,e.getText().toString().trim()).putInt("habit_icon_"+r,selected[0]).apply();invalidate();}).show();
         }
         private void drawHabitIcon(Canvas c,int id,float x,float y){
             c.save();c.translate(x,y);p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);
