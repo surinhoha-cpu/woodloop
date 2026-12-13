@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
                     String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ENGLISH);
                     if (message.contains("ssl") || message.contains("handshake") || message.contains("tls")) weatherStatus = "Secure connection failed";
                     else if (message.contains("http")) weatherStatus = "Weather service error";
-                    else weatherStatus = "Check Wi-Fi connection";
+                    else weatherStatus = "Weather error: " + e.getClass().getSimpleName();
                 } finally {
                     if (c != null) c.disconnect();
                     runOnUiThread(new Runnable() { @Override public void run() { if (dashboard != null) dashboard.invalidate(); }});
@@ -285,17 +285,18 @@ public class MainActivity extends Activity {
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float w=getWidth(), h=getHeight(); sx=w/1440f; sy=h/1080f;
-            canvas.save(); canvas.scale(sx,sy);
+            float w=getWidth(), h=getHeight();
+            float fit=Math.min(w/1440f,h/1080f); sx=fit; sy=fit;
+            canvas.save(); canvas.translate((w-1440f*fit)/2f,(h-1080f*fit)/2f); canvas.scale(fit,fit);
             p.setColor(Color.WHITE); canvas.drawColor(Color.WHITE);
             p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(20,20,1420,1060),42,42,p); p.setStyle(Paint.Style.FILL);
             cal.setTimeInMillis(System.currentTimeMillis());
             String date = String.format(Locale.ENGLISH, "%s, %s %d, %d", weekdays[cal.get(Calendar.DAY_OF_WEEK)-1].substring(0,1)+weekdays[cal.get(Calendar.DAY_OF_WEEK)-1].substring(1).toLowerCase(), months[cal.get(Calendar.MONTH)].substring(0,3), cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.YEAR));
             text(canvas,date,78,98,42,false,Paint.Align.LEFT);
             if (batteryKnown) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(1308,60,1360,88),4,4,p); canvas.drawRect(1361,68,1367,80,p);
-                p.setStyle(Paint.Style.FILL); canvas.drawRect(1313,65,1313+42*battery/100f,83,p);
-                text(canvas,battery+"%",1380,91,32,false,Paint.Align.LEFT);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(1200,60,1252,88),4,4,p); canvas.drawRect(1253,68,1259,80,p);
+                p.setStyle(Paint.Style.FILL); canvas.drawRect(1205,65,1205+42*battery/100f,83,p);
+                text(canvas,battery+"%",1275,91,30,false,Paint.Align.LEFT);
             }
             // Main clock
             String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
@@ -309,11 +310,11 @@ public class MainActivity extends Activity {
             text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,535,655,34,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
-            float cx=1140;
+            float cx=1115;
             text(canvas,months[month]+" "+year, cx,205,48,true,Paint.Align.CENTER);
-            text(canvas,"‹",890,207,62,false,Paint.Align.CENTER); text(canvas,"›",1390,207,62,false,Paint.Align.CENTER);
-            float startX=890, cell=82, headY=270, rowY=340, rowH=80;
-            for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,23,true,Paint.Align.CENTER);
+            text(canvas,"‹",850,215,54,false,Paint.Align.CENTER); text(canvas,"›",1370,215,54,false,Paint.Align.CENTER);
+            float startX=850, cell=76, headY=300, rowY=365, rowH=65;
+            for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,18,true,Paint.Align.CENTER);
             Calendar first=(Calendar)shownMonth.clone(); first.set(Calendar.DAY_OF_MONTH,1);
             int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=shownMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
             for(int d=1;d<=days;d++) {
@@ -341,8 +342,8 @@ public class MainActivity extends Activity {
             if(e.getAction()==MotionEvent.ACTION_UP) {
                 float x=e.getX()/sx, y=e.getY()/sy;
                 if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
-                if(x>820 && y<245) {
-                    if (x<1030) shownMonth.add(Calendar.MONTH, -1);
+                if(x>800 && y<255) {
+                    if (x<1050) shownMonth.add(Calendar.MONTH, -1);
                     else if (x>1280) shownMonth.add(Calendar.MONTH, 1);
                     invalidate(); return true;
                 }
