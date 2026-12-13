@@ -25,26 +25,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Restore persistent signing key
-        id: signing
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: crema-clock-signing-v1
-      - name: Prepare signing key
-        env:
-          SIGNING_KEY: ${{ secrets.CREMA_SIGNING_KEY }}
-        run: |
-          mkdir -p ~/.android
-          if [ -n "$SIGNING_KEY" ]; then
-            printf '%s' "$SIGNING_KEY" | base64 -d > ~/.android/debug.keystore
-          elif [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Crema Clock"
-          fi
-          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
       - name: Build debug APK
         working-directory: clock-apk
         run: gradle --no-daemon assembleDebug -PcremaVersionCode=$((GITHUB_RUN_NUMBER + 100))
+      - name: Sign APK with permanent key
+        env:
+          SIGNING_KEY: ${{ secrets.CREMA_SIGNING_KEY }}
+          CREMA_STORE_PASSWORD: ${{ secrets.CREMA_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEY"
+          test -n "$CREMA_STORE_PASSWORD"
+          umask 077
+          KEY="$RUNNER_TEMP/crema-signing.jks"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$KEY"
+          APK=clock-apk/app/build/outputs/apk/debug/app-debug.apk
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$KEY" --ks-key-alias androiddebugkey --ks-pass env:CREMA_STORE_PASSWORD --key-pass env:CREMA_STORE_PASSWORD --min-sdk-version 19 --v1-signing-enabled true --v2-signing-enabled true --out "$RUNNER_TEMP/crema-signed.apk" "$APK"
+          "$SIGNER" verify --min-sdk-version 19 --print-certs "$RUNNER_TEMP/crema-signed.apk"
+          mv "$RUNNER_TEMP/crema-signed.apk" "$APK"
       - name: Prepare APK and SHA-256 checksum
         run: |
           mkdir -p dist
