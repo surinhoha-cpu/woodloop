@@ -204,7 +204,7 @@ public class MainActivity extends Activity {
             float inner=colonHalf+digitWidth/2f;
             text(canvas,time.substring(0,1),698-inner-digitWidth,490,390,true,Paint.Align.CENTER);
             text(canvas,time.substring(1,2),698-inner,490,390,true,Paint.Align.CENTER);
-            text(canvas,":",698,490,390,true,Paint.Align.CENTER);
+            p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(390);android.graphics.Rect digitBounds=new android.graphics.Rect();p.getTextBounds("0",0,1,digitBounds);float colonY=490+(digitBounds.top+digitBounds.bottom)/2f;float dot=48,offset=75;p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL);for(int sign=-1;sign<=1;sign+=2){float yy=colonY+sign*offset;canvas.drawRect(698-dot/2,yy-dot/2,698+dot/2,yy+dot/2,p);}
             text(canvas,time.substring(3,4),698+inner,490,390,true,Paint.Align.CENTER);
             text(canvas,time.substring(4,5),698+inner+digitWidth,490,390,true,Paint.Align.CENTER);
             text(canvas,city+"  ›",698,555,34,false,Paint.Align.CENTER);
