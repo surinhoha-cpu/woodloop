@@ -340,7 +340,11 @@ public class MainActivity extends Activity {
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             if(e.getAction()==MotionEvent.ACTION_UP) {
-                float x=e.getX()/sx, y=e.getY()/sy;
+                float fit = sx;
+                float offsetX = (getWidth() - 1440f * fit) / 2f;
+                float offsetY = (getHeight() - 1080f * fit) / 2f;
+                float x = (e.getX() - offsetX) / fit;
+                float y = (e.getY() - offsetY) / fit;
                 if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
                 if(x>800 && y<255) {
                     if (x<1050) shownMonth.add(Calendar.MONTH, -1);
