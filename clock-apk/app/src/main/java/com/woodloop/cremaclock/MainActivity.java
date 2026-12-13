@@ -118,11 +118,11 @@ public class MainActivity extends Activity {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         if (connection instanceof HttpsURLConnection && Build.VERSION.SDK_INT < 21) {
             try {
-                SSLContext tls = SSLContext.getInstance("TLSv1.2");
+                SSLContext tls = SSLContext.getInstance("TLS", org.conscrypt.Conscrypt.newProvider());
                 tls.init(null, null, null);
-                ((HttpsURLConnection) connection).setSSLSocketFactory(new Tls12Factory(tls.getSocketFactory()));
-            } catch (Exception ignored) {
-                // Use the platform TLS provider if TLS 1.2 is unavailable.
+                ((HttpsURLConnection) connection).setSSLSocketFactory(tls.getSocketFactory());
+            } catch (Exception | LinkageError error) {
+                android.util.Log.w("CremaClock", "Bundled TLS unavailable", error);
             }
         }
         return connection;
