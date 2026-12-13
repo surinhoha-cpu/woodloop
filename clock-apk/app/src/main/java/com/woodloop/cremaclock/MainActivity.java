@@ -94,13 +94,35 @@ public class MainActivity extends Activity {
     }
 
     private void showCityPicker() {
-        final String[] choices = {"Perth", "Melbourne", "Seoul"};
-        new AlertDialog.Builder(this).setTitle("Choose city")
-            .setItems(choices, (dialog, which) -> {
-                if (which == 0) setCity("Perth", -31.9523, 115.8613, "Australia/Perth");
-                else if (which == 1) setCity("Melbourne", -37.8136, 144.9631, "Australia/Melbourne");
-                else if (which == 2) setCity("Seoul", 37.5665, 126.9780, "Asia/Seoul");
-            }).show();
+        final java.util.Set<String> fav=new java.util.HashSet<>(getPreferences(0).getStringSet("favorite_zones",new java.util.HashSet<String>()));
+        final java.util.ArrayList<String> zones=new java.util.ArrayList<>();
+        for(String id:TimeZone.getAvailableIDs()) if(id.contains("/")&&!id.startsWith("Etc/")) zones.add(id);
+        java.util.Collections.sort(zones);
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Search city or region");layout.addView(search);
+        android.widget.ListView list=new android.widget.ListView(this);layout.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Choose city").setView(layout).setNegativeButton("Close",null).create();
+        java.util.ArrayList<String> visible=new java.util.ArrayList<>();
+        android.widget.BaseAdapter adapter=new android.widget.BaseAdapter(){
+            public int getCount(){return visible.size();}
+            public Object getItem(int i){return visible.get(i);}
+            public long getItemId(int i){return i;}
+            public View getView(int i,View old,android.view.ViewGroup parent){
+                String zone=visible.get(i);
+                LinearLayout row=new LinearLayout(MainActivity.this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                TextView label=new TextView(MainActivity.this);label.setTextSize(18);label.setPadding(16,12,8,12);
+                label.setText((zone.equals(cityTimeZone)?"✓  ":"")+zone.replace('_',' '));row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+                android.widget.Button star=new android.widget.Button(MainActivity.this);star.setText(fav.contains(zone)?"★":"☆");row.addView(star,new LinearLayout.LayoutParams(64,-2));
+                label.setOnClickListener(v->{setCity(zone.substring(zone.lastIndexOf('/')+1).replace('_',' '),0,0,zone);dialog.dismiss();});
+                star.setOnClickListener(v->{if(!fav.add(zone))fav.remove(zone);getPreferences(0).edit().putStringSet("favorite_zones",new java.util.HashSet<>(fav)).apply();refresh();});
+                return row;
+            }
+            private void refresh(){visible.clear();String q=search.getText().toString().toLowerCase(Locale.ROOT);for(int pass=0;pass<2;pass++)for(String z:zones)if(fav.contains(z)==(pass==0)&&z.replace('_',' ').toLowerCase(Locale.ROOT).contains(q))visible.add(z);notifyDataSetChanged();}
+        };
+        Runnable refresh=()->{visible.clear();String q=search.getText().toString().toLowerCase(Locale.ROOT);for(int pass=0;pass<2;pass++)for(String z:zones)if(fav.contains(z)==(pass==0)&&z.replace('_',' ').toLowerCase(Locale.ROOT).contains(q))visible.add(z);adapter.notifyDataSetChanged();};
+        list.setAdapter(adapter);refresh.run();
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int count,int after){}public void onTextChanged(CharSequence q,int st,int before,int count){refresh.run();}public void afterTextChanged(android.text.Editable e){}});
+        dialog.show();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
 
     private void setCity(String name, double lat, double lon, String timeZone) {
@@ -125,7 +147,7 @@ public class MainActivity extends Activity {
             float x=670,y=535,r=270;
             if(completed){
                 p.setColor(Color.BLACK);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(250,220,1090,950),19,19,p);
-                p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);c.drawCircle(x,390,40,p);c.drawLine(x-18,390,x-4,404,p);c.drawLine(x-4,700,x+22,376,p);p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);c.drawCircle(x,390,40,p);c.drawLine(x-18,390,x-4,404,p);c.drawLine(x-4,404,x+22,376,p);p.setStyle(Paint.Style.FILL);
                 whiteText(c,"Time's up!",x,550,70,true);whiteText(c,"Focus session complete",x,620,38,false);
                 p.setColor(Color.WHITE);c.drawRoundRect(new RectF(480,740,860,850),10,10,p);text(c,"Done",x,810,42,true,Paint.Align.CENTER);return;
             }
@@ -155,33 +177,33 @@ public class MainActivity extends Activity {
             float fit=Math.min(w/1440f,h/1080f); sx=fit; sy=fit;
             canvas.save(); canvas.translate((w-1440f*fit)/2f,(h-1080f*fit)/2f); canvas.scale(fit,fit);
             p.setColor(Color.WHITE); canvas.drawColor(Color.WHITE);
-            p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(20,20,1330,1060),42,42,p); p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawLine(1330,20,1330,1060,p); p.setStyle(Paint.Style.FILL);
             cal.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
             shownMonth.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
             cal.setTimeInMillis(System.currentTimeMillis());
             String date = new java.text.SimpleDateFormat("EEEE, MMMM d",Locale.ENGLISH) {{ setTimeZone(TimeZone.getTimeZone(cityTimeZone)); }}.format(cal.getTime());
-            if(page==0) text(canvas,date,670,105,36,false,Paint.Align.CENTER);
+            if(page==0) text(canvas,date,1260,85,32,false,Paint.Align.RIGHT);
             if (batteryKnown) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(1110,60,1162,88),4,4,p); canvas.drawRect(1163,68,1169,80,p);
-                p.setStyle(Paint.Style.FILL); canvas.drawRect(1115,65,1115+42*battery/100f,83,p);
-                text(canvas,battery+"%",1185,84,30,false,Paint.Align.LEFT);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(75,60,127,88),4,4,p); canvas.drawRect(128,68,134,80,p);
+                p.setStyle(Paint.Style.FILL); canvas.drawRect(80,65,80+42*battery/100f,83,p);
+                text(canvas,battery+"%",150,84,30,false,Paint.Align.LEFT);
             }
             drawTabs(canvas);
             if(page==1){drawFocus(canvas);canvas.restore();return;}
             if(page==2){drawHabits(canvas);canvas.restore();return;}
             // Main clock
             String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
-            text(canvas,time.substring(0,2),615,434,350,true,Paint.Align.RIGHT);
-            text(canvas,time.substring(3),725,434,350,true,Paint.Align.LEFT);
-            p.setColor(Color.BLACK);canvas.drawCircle(670,266,21,p);canvas.drawCircle(670,357,21,p);
-            text(canvas,city+"  ›",670,497,32,false,Paint.Align.CENTER);
+            text(canvas,time.substring(0,2),610,490,390,true,Paint.Align.RIGHT);
+            text(canvas,time.substring(3),730,490,390,true,Paint.Align.LEFT);
+            p.setColor(Color.BLACK);canvas.drawCircle(670,305,23,p);canvas.drawCircle(670,405,23,p);
+            text(canvas,city+"  ›",670,555,34,false,Paint.Align.CENTER);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=670;
-            text(canvas,months[month]+" "+year, cx,634,38,true,Paint.Align.CENTER);
-            text(canvas,"‹",220,634,45,false,Paint.Align.CENTER); text(canvas,"›",1120,634,45,false,Paint.Align.CENTER);
-            float startX=220, cell=150, headY=703, rowY=756, rowH=46;
-            line(canvas,180,665,1160,665,1);
+            text(canvas,months[month]+" "+year, cx,690,34,true,Paint.Align.CENTER);
+            text(canvas,"‹",360,690,42,false,Paint.Align.CENTER); text(canvas,"›",980,690,42,false,Paint.Align.CENTER);
+            float startX=400, cell=90, headY=745, rowY=790, rowH=43;
+
             for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,18,true,Paint.Align.CENTER);
             Calendar first=(Calendar)shownMonth.clone(); first.set(Calendar.DAY_OF_MONTH,1);
             int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=shownMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
@@ -189,7 +211,7 @@ public class MainActivity extends Activity {
                 int pos=offset+d-1, col=pos%7, row=pos/7;
                 float x=startX+col*cell, y=rowY+row*rowH;
                 if(d==today && month==cal.get(Calendar.MONTH) && year==cal.get(Calendar.YEAR)) {
-                    p.setColor(Color.BLACK); p.setStyle(Paint.Style.FILL); canvas.drawRoundRect(new RectF(x-29,y-33,x+29,y+9),10,10,p);
+                    p.setColor(Color.BLACK); p.setStyle(Paint.Style.FILL); canvas.drawRoundRect(new RectF(x-25,y-29,x+25,y+7),10,10,p);
                     p.setColor(Color.WHITE); p.setTextSize(34); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextAlign(Paint.Align.CENTER); canvas.drawText(""+d,x,y,p);
                 } else text(canvas,""+d,x,y,34,false,Paint.Align.CENTER);
             }
@@ -199,10 +221,10 @@ public class MainActivity extends Activity {
         private void drawTabs(Canvas c){
             for(int i=0;i<3;i++){
                 float y=70+i*112;
-                p.setColor(page==i?Color.BLACK:0xffcccccc);
-                c.drawRoundRect(new RectF(1326,y,1410,y+108),12,12,p);
+                p.setColor(page==i?Color.BLACK:Color.WHITE);
+                c.drawRect(1330,y,1440,y+112,p); if(page!=i){p.setColor(0xff999999);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawRect(1330,y,1440,y+112,p);p.setStyle(Paint.Style.FILL);}
                 p.setColor(page==i?Color.WHITE:Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);
-                float x=1370,m=y+54;
+                float x=1385,m=y+56;
                 if(i==0){c.drawLine(x-21,m,x,m-20,p);c.drawLine(x,m-20,x+21,m,p);c.drawRect(x-15,m,x+15,m+20,p);}
                 else if(i==1){c.drawCircle(x,m,19,p);c.drawLine(x,m-19,x,m-28,p);c.drawLine(x,m,x+9,m-9,p);}
                 else{c.drawRoundRect(new RectF(x-16,m-22,x+16,m+22),3,3,p);c.drawLine(x-9,m-4,x-2,m+3,p);c.drawLine(x-2,m+3,x+10,m-10,p);c.drawLine(x-9,m+13,x+9,m+13,p);}
@@ -213,7 +235,26 @@ public class MainActivity extends Activity {
         private String habitName(int r){return getPreferences(0).getString("habit_name_"+r,"Habit "+(r+1));}
         private void editHabit(int r){
             EditText e=new EditText(MainActivity.this);e.setSingleLine(true);e.setText(habitName(r));e.setSelectAllOnFocus(true);
-            new AlertDialog.Builder(MainActivity.this).setTitle("Habit name").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{getPreferences(0).edit().putString("habit_name_"+r,e.getText().toString().trim()).apply();invalidate();}).show();
+            LinearLayout layout=new LinearLayout(MainActivity.this);layout.setOrientation(1);layout.addView(e);
+            android.widget.Spinner picker=new android.widget.Spinner(MainActivity.this);
+            String[] names={"None","Book","Exercise","Study","Walking","Water","Coffee","Sleep","Heart"};
+            picker.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_spinner_dropdown_item,names));
+            picker.setSelection(getPreferences(0).getInt("habit_icon_"+r,0));layout.addView(picker);
+            new AlertDialog.Builder(MainActivity.this).setTitle("Edit habit").setView(layout).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{getPreferences(0).edit().putString("habit_name_"+r,e.getText().toString().trim()).putInt("habit_icon_"+r,picker.getSelectedItemPosition()).apply();invalidate();}).show();
+        }
+        private void drawHabitIcon(Canvas c,int id,float x,float y){
+            c.save();c.translate(x,y);p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);
+            android.graphics.Path q=new android.graphics.Path();
+            switch(id){
+                case 1:c.drawRect(-18,-15,0,15,p);c.drawRect(0,-15,18,15,p);break;
+                case 2:c.drawLine(-20,0,20,0,p);c.drawRect(-19,-12,-12,12,p);c.drawRect(12,-12,19,12,p);break;
+                case 3:q.moveTo(-16,16);q.lineTo(-10,0);q.lineTo(12,-20);q.lineTo(20,-12);q.lineTo(0,10);q.close();c.drawPath(q,p);break;
+                case 4:c.drawCircle(0,-16,5,p);c.drawLine(0,-10,-3,5,p);c.drawLine(-3,5,-14,19,p);c.drawLine(-3,5,12,19,p);c.drawLine(0,-7,14,2,p);break;
+                case 5:q.moveTo(0,-20);q.cubicTo(-30,12,-10,24,0,22);q.cubicTo(10,24,30,12,0,-20);c.drawPath(q,p);break;
+                case 6:c.drawRect(-18,-10,12,13,p);c.drawOval(new RectF(12,-8,23,7),p);c.drawLine(-22,18,22,18,p);break;
+                case 7:c.drawRect(-20,-5,20,12,p);c.drawLine(-20,-16,-20,20,p);c.drawLine(20,12,20,20,p);break;
+                case 8:q.moveTo(0,19);q.cubicTo(-38,-5,-14,-30,0,-10);q.cubicTo(14,-30,38,-5,0,19);c.drawPath(q,p);break;
+            }p.setStyle(Paint.Style.FILL);c.restore();
         }
         private void drawHabits(Canvas c){
             text(c,"Habit tracker",670,100,48,true,Paint.Align.CENTER);
@@ -223,7 +264,7 @@ public class MainActivity extends Activity {
             for(int r=0;r<4;r++){
                 float x=100+(r%2)*620,y=260+(r/2)*380;
                 String name=habitName(r);if(name.length()>24)name=name.substring(0,24)+"…";
-                text(c,name,x,y,38,false,Paint.Align.LEFT);line(c,x,y+12,x+540,y+12,2);
+                int icon=getPreferences(0).getInt("habit_icon_"+r,0); if(icon>0)drawHabitIcon(c,icon,x+20,y-15); text(c,name,x+(icon>0?55:0),y,38,true,Paint.Align.LEFT);
                 for(int d=1;d<=days;d++){
                     float cx=x+30+(d-1)%8*68,cy=y+68+(d-1)/8*72;
                     boolean checked=getPreferences(0).getBoolean(habitKey(r,d),false);
@@ -244,8 +285,8 @@ public class MainActivity extends Activity {
             if(dragging){dragging=false;return true;}
             if(x>=1320&&y>=70&&y<406){page=(int)((y-70)/112);invalidate();return true;}
             if(page==0){
-                if(x>490&&x<850&&y>450&&y<535)showCityPicker();
-                else if(y>570&&y<660){if(x<320)shownMonth.add(Calendar.MONTH,-1);else if(x>1020)shownMonth.add(Calendar.MONTH,1);invalidate();}
+                if(x>350&&x<990&&y>510&&y<600)showCityPicker();
+                else if(y>640&&y<725){if(x>260&&x<440)shownMonth.add(Calendar.MONTH,-1);else if(x>900&&x<1080)shownMonth.add(Calendar.MONTH,1);invalidate();}
             }else if(page==1){
                 if(completed){if(y>740&&y<850&&x>480&&x<860){completed=false;remaining=chosen*60000L;invalidate();}return true;}
                 if(y>890&&y<1030&&x>250&&x<1090){
