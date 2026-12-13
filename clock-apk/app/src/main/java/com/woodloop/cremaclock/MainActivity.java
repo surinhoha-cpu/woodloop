@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
             try {
                 SSLContext tls = SSLContext.getInstance("TLSv1.2");
                 tls.init(null, null, null);
-                ((HttpsURLConnection) connection).setSSLSocketFactory(tls.getSocketFactory());
+                ((HttpsURLConnection) connection).setSSLSocketFactory(new Tls12Factory(tls.getSocketFactory()));
             } catch (Exception ignored) {
                 // Use the platform TLS provider if TLS 1.2 is unavailable.
             }
@@ -128,6 +128,19 @@ public class MainActivity extends Activity {
         return connection;
     }
 
+    private static class Tls12Factory extends javax.net.ssl.SSLSocketFactory {
+        private final javax.net.ssl.SSLSocketFactory delegate;
+        Tls12Factory(javax.net.ssl.SSLSocketFactory d){delegate=d;}
+        private java.net.Socket enable(java.net.Socket s){if(s instanceof javax.net.ssl.SSLSocket){javax.net.ssl.SSLSocket ssl=(javax.net.ssl.SSLSocket)s;ssl.setEnabledProtocols(new String[]{"TLSv1.2"});}return s;}
+        public String[] getDefaultCipherSuites(){return delegate.getDefaultCipherSuites();}
+        public String[] getSupportedCipherSuites(){return delegate.getSupportedCipherSuites();}
+        public java.net.Socket createSocket() throws java.io.IOException{return enable(delegate.createSocket());}
+        public java.net.Socket createSocket(java.net.Socket s,String h,int p,boolean a)throws java.io.IOException{return enable(delegate.createSocket(s,h,p,a));}
+        public java.net.Socket createSocket(String h,int p)throws java.io.IOException{return enable(delegate.createSocket(h,p));}
+        public java.net.Socket createSocket(String h,int p,java.net.InetAddress l,int q)throws java.io.IOException{return enable(delegate.createSocket(h,p,l,q));}
+        public java.net.Socket createSocket(java.net.InetAddress h,int p)throws java.io.IOException{return enable(delegate.createSocket(h,p));}
+        public java.net.Socket createSocket(java.net.InetAddress h,int p,java.net.InetAddress l,int q)throws java.io.IOException{return enable(delegate.createSocket(h,p,l,q));}
+    }
     private void fetchWeather() {
         lastWeatherFetch = System.currentTimeMillis();
         weatherStatus = "Loading forecast";
@@ -314,12 +327,12 @@ public class MainActivity extends Activity {
             // Main clock
             String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
             text(canvas,time,78,385,270,true,Paint.Align.LEFT);
-            text(canvas,"⌖  "+city+"  ⌄",86,475,48,false,Paint.Align.LEFT);
+            text(canvas,city+"  ›",78,475,40,false,Paint.Align.LEFT);
             // Current weather block
-            if (weather.ready) icon(canvas,weather.code,112,563,24);
-            text(canvas,weather.ready?weather.temp+"°":"--°",170,585,62,true,Paint.Align.LEFT);
-            text(canvas,weather.ready?condition(weather.code):"Weather unavailable",325,580,29,false,Paint.Align.LEFT);
-            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,86,635,23,false,Paint.Align.LEFT);
+            if (weather.ready) icon(canvas,weather.code,100,563,20);
+            text(canvas,weather.ready?weather.temp+"°":"--°",weather.ready?145:78,585,62,true,Paint.Align.LEFT);
+            text(canvas,weather.ready?condition(weather.code):"Weather unavailable",weather.ready?310:245,580,29,false,Paint.Align.LEFT);
+            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":"Tap to retry",78,635,23,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1115;
@@ -339,15 +352,15 @@ public class MainActivity extends Activity {
             }
             // Only one divider above the compact forecast. No decorative vertical separators.
             text(canvas,"Focus timer  >",86,805,34,false,Paint.Align.LEFT);
-            line(canvas,75,875,1365,875,2);
+            line(canvas,75,965,1365,965,2);
             for(int i=0;i<3;i++) {
                 Calendar forecastDay = Calendar.getInstance(TimeZone.getTimeZone(cityTimeZone)); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
                 String dayLabel = weekdays[forecastDay.get(Calendar.DAY_OF_WEEK)-1];
                 float x=300+i*420;
-                text(canvas,dayLabel,x-105,950,18,true,Paint.Align.CENTER);
-                if (weather.ready) icon(canvas,weather.forecastCode[i],x-35,943,13);
+                text(canvas,dayLabel,x-105,1015,18,true,Paint.Align.CENTER);
+                if (weather.ready) icon(canvas,weather.forecastCode[i],x-35,1008,13);
                 String temps=weather.ready?weather.high[i]+"° / "+weather.low[i]+"°":"--° / --°";
-                text(canvas,temps,x+65,950,22,false,Paint.Align.CENTER);
+                text(canvas,temps,x+65,1015,22,false,Paint.Align.CENTER);
             }
             canvas.restore();
         }
