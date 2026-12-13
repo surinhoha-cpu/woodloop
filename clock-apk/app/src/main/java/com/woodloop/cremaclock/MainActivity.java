@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Build;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -32,6 +33,8 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
 
 public class MainActivity extends Activity {
     private Dashboard dashboard;
@@ -43,6 +46,7 @@ public class MainActivity extends Activity {
     private int battery = 100;
     private boolean batteryKnown = false;
     private long lastWeatherFetch = 0;
+    private String weatherStatus = "Connecting";
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (dashboard != null) dashboard.invalidate();
@@ -65,9 +69,22 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        hideSystemUi();
         city = getPreferences(0).getString("city", "Perth");
+        if (getPreferences(0).getBoolean("weather_ready", false)) {
+            weather.ready = true;
+            weather.temp = getPreferences(0).getInt("weather_temp", 0);
+            weather.code = getPreferences(0).getInt("weather_code", 0);
+            weather.todayHigh = getPreferences(0).getInt("weather_high", 0);
+            weather.todayLow = getPreferences(0).getInt("weather_low", 0);
+            for (int i=0;i<3;i++) {
+                weather.high[i] = getPreferences(0).getInt("forecast_high_"+i, 0);
+                weather.low[i] = getPreferences(0).getInt("forecast_low_"+i, 0);
+                weather.forecastCode[i] = getPreferences(0).getInt("forecast_code_"+i, 0);
+            }
+            weatherStatus = "Saved forecast";
+        }
         latitude = Double.longBitsToDouble(getPreferences(0).getLong("lat", Double.doubleToLongBits(-31.9523)));
         longitude = Double.longBitsToDouble(getPreferences(0).getLong("lon", Double.doubleToLongBits(115.8613)));
         dashboard = new Dashboard(this);
@@ -77,6 +94,15 @@ public class MainActivity extends Activity {
         fetchWeather();
     }
 
+    private void hideSystemUi() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUi();
+    }
+
     @Override protected void onDestroy() {
         handler.removeCallbacks(tick);
         try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
@@ -84,21 +110,41 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private HttpURLConnection openConnection(String address) throws Exception {
+        URL url = new URL(address);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        if (connection instanceof HttpsURLConnection && Build.VERSION.SDK_INT < 21) {
+            try {
+                SSLContext tls = SSLContext.getInstance("TLSv1.2");
+                tls.init(null, null, null);
+                ((HttpsURLConnection) connection).setSSLSocketFactory(tls.getSocketFactory());
+            } catch (Exception ignored) {
+                // Use the platform TLS provider if TLS 1.2 is unavailable.
+            }
+        }
+        return connection;
+    }
+
     private void fetchWeather() {
         lastWeatherFetch = System.currentTimeMillis();
+        weatherStatus = "Loading forecast";
+        if (dashboard != null) dashboard.invalidate();
         executor.execute(new Runnable() {
             @Override public void run() {
+                HttpURLConnection c = null;
                 try {
                     String u = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude +
                         "&longitude=" + longitude +
                         "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4";
-                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-                    c.setConnectTimeout(12000); c.setReadTimeout(12000);
-                    c.setRequestProperty("User-Agent", "CremaClock/1.0");
+                    c = openConnection(u);
+                    c.setConnectTimeout(15000); c.setReadTimeout(15000);
+                    c.setRequestProperty("User-Agent", "CremaClock/1.1");
+                    int response = c.getResponseCode();
+                    if (response < 200 || response >= 300) throw new Exception("HTTP " + response);
                     BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
                     StringBuilder sb = new StringBuilder(); String line;
                     while ((line = br.readLine()) != null) sb.append(line);
-                    br.close(); c.disconnect();
+                    br.close();
                     JSONObject root = new JSONObject(sb.toString());
                     JSONObject current = root.getJSONObject("current");
                     JSONObject daily = root.getJSONObject("daily");
@@ -117,10 +163,23 @@ public class MainActivity extends Activity {
                     }
                     w.ready = true;
                     weather = w;
+                    weatherStatus = "Updated";
+                    getPreferences(0).edit()
+                        .putBoolean("weather_ready", true)
+                        .putInt("weather_temp", w.temp).putInt("weather_code", w.code)
+                        .putInt("weather_high", w.todayHigh).putInt("weather_low", w.todayLow)
+                        .putInt("forecast_high_0", w.high[0]).putInt("forecast_high_1", w.high[1]).putInt("forecast_high_2", w.high[2])
+                        .putInt("forecast_low_0", w.low[0]).putInt("forecast_low_1", w.low[1]).putInt("forecast_low_2", w.low[2])
+                        .putInt("forecast_code_0", w.forecastCode[0]).putInt("forecast_code_1", w.forecastCode[1]).putInt("forecast_code_2", w.forecastCode[2]).apply();
                 } catch (Exception e) {
-                    // Keep the last successful forecast on screen when offline or when TLS is unavailable.
+                    String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ENGLISH);
+                    if (message.contains("ssl") || message.contains("handshake") || message.contains("tls")) weatherStatus = "Secure connection failed";
+                    else if (message.contains("http")) weatherStatus = "Weather service error";
+                    else weatherStatus = "Check Wi-Fi connection";
+                } finally {
+                    if (c != null) c.disconnect();
+                    runOnUiThread(new Runnable() { @Override public void run() { if (dashboard != null) dashboard.invalidate(); }});
                 }
-                runOnUiThread(new Runnable() { @Override public void run() { if (dashboard != null) dashboard.invalidate(); }});
             }
         });
     }
@@ -247,7 +306,7 @@ public class MainActivity extends Activity {
             text(canvas,weather.ready?weather.temp+"°":"--°",265,658,116,true,Paint.Align.LEFT);
             line(canvas,490,545,490,680,3);
             text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
-            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":"Waiting for forecast",535,655,34,false,Paint.Align.LEFT);
+            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,535,655,34,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1140;
