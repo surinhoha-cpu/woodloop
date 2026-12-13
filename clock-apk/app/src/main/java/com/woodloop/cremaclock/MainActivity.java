@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (dashboard != null) dashboard.invalidate();
-            if (System.currentTimeMillis() - lastWeatherFetch > 30L * 60L * 1000L) fetchWeather();
+            if (System.currentTimeMillis() - lastWeatherFetch > (weather.ready?30L:2L) * 60L * 1000L) fetchWeather();
             handler.postDelayed(this, 60000);
         }
     };
@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(tick);
+        if(dashboard!=null) handler.removeCallbacks(dashboard.timerTick);
         try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
         executor.shutdownNow();
         super.onDestroy();
@@ -177,7 +178,8 @@ public class MainActivity extends Activity {
                     String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ENGLISH);
                     if (message.contains("ssl") || message.contains("handshake") || message.contains("tls")) weatherStatus = "TLS: " + e.getClass().getSimpleName();
                     else if (message.contains("http")) weatherStatus = "Weather service error";
-                    else weatherStatus = "Weather error: " + e.getClass().getSimpleName();
+                    else if(e instanceof java.net.UnknownHostException) weatherStatus = "Network / DNS error - tap to retry";
+                    else weatherStatus = "Connection failed - tap to retry";
                 } finally {
                     if (c != null) c.disconnect();
                     runOnUiThread(new Runnable() { @Override public void run() { if (dashboard != null) dashboard.invalidate(); }});
@@ -253,8 +255,8 @@ public class MainActivity extends Activity {
         private float sx, sy;
         private boolean focus=false, running=false, dragging=false;
         private int chosen=30; private long remaining=1800000, deadline=0;
-        private final Runnable timerTick=new Runnable(){ public void run(){ if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()); if(remaining==0){running=false; android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,80); tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,500); handler.postDelayed(()->tone.release(),700);} if(focus) invalidate(); if(running) handler.postDelayed(this,1000); } }};
-        private void drawFocus(Canvas c){ text(c,"< Clock",78,98,38,false,Paint.Align.LEFT); text(c,"Focus timer",720,98,44,true,Paint.Align.CENTER); float x=720,y=490,r=285; p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,360f*remaining/3600000f,true,p);p.setColor(Color.WHITE);c.drawCircle(x,y,135,p); for(int i=0;i<12;i++){double a=i*Math.PI/6; text(c,i==0?"60":""+(i*5),x+(float)Math.sin(a)*330,y-(float)Math.cos(a)*330+12,32,false,Paint.Align.CENTER);} long seconds=(remaining+999)/1000; text(c,String.format(Locale.ENGLISH,"%02d:%02d",seconds/60,seconds%60),x,y+20,70,true,Paint.Align.CENTER);text(c,"Drag dial to set time",720,875,30,false,Paint.Align.CENTER);text(c,"Reset",500,980,40,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",940,980,40,true,Paint.Align.CENTER);}
+        private final Runnable timerTick=new Runnable(){ public void run(){ if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()); if(remaining==0){running=false; android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,80); tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,500); handler.postDelayed(()->tone.release(),700);} if(focus) invalidate(); if(running) handler.postDelayed(this,Math.max(1,remaining%60000L==0?60000L:remaining%60000L)); } }};
+        private void drawFocus(Canvas c){ text(c,"< Clock",78,98,38,false,Paint.Align.LEFT); text(c,"Focus timer",720,98,44,true,Paint.Align.CENTER); float x=720,y=490,r=285; p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,360f*(float)Math.ceil(remaining/60000.0)/60f,true,p);p.setColor(Color.WHITE);c.drawCircle(x,y,135,p); for(int i=0;i<12;i++){double a=i*Math.PI/6; text(c,i==0?"60":""+(i*5),x+(float)Math.sin(a)*330,y-(float)Math.cos(a)*330+12,32,false,Paint.Align.CENTER);} long seconds=((remaining+59999)/60000)*60; text(c,String.format(Locale.ENGLISH,"%02d:%02d",seconds/60,seconds%60),x,y+20,70,true,Paint.Align.CENTER);text(c,"Reset",500,980,40,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",940,980,40,true,Paint.Align.CENTER);}
         private void adjustDial(float x,float y){double a=Math.atan2(x-720,490-y);if(a<0)a+=2*Math.PI;chosen=Math.max(5,Math.min(60,(int)Math.round(a*12/(2*Math.PI))*5)); if(a<0.12)chosen=60;remaining=chosen*60000L;invalidate();}
         Dashboard(Context c) { super(c); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
@@ -314,11 +316,10 @@ public class MainActivity extends Activity {
             text(canvas,time,78,385,270,true,Paint.Align.LEFT);
             text(canvas,"⌖  "+city+"  ⌄",86,475,48,false,Paint.Align.LEFT);
             // Current weather block
-            if (weather.ready) icon(canvas,weather.code,160,610,42);
-            text(canvas,weather.ready?weather.temp+"°":"--°",265,658,116,true,Paint.Align.LEFT);
-            line(canvas,490,545,490,680,3);
-            text(canvas,weather.ready?condition(weather.code):"Weather",535,600,48,false,Paint.Align.LEFT);
-            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,535,655,23,false,Paint.Align.LEFT);
+            if (weather.ready) icon(canvas,weather.code,112,563,24);
+            text(canvas,weather.ready?weather.temp+"°":"--°",170,585,62,true,Paint.Align.LEFT);
+            text(canvas,weather.ready?condition(weather.code):"Weather unavailable",325,580,29,false,Paint.Align.LEFT);
+            text(canvas,weather.ready?"H: "+weather.todayHigh+"°   L: "+weather.todayLow+"°":weatherStatus,86,635,23,false,Paint.Align.LEFT);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1115;
@@ -359,6 +360,7 @@ public class MainActivity extends Activity {
                 float offsetY = (getHeight() - 1080f * fit) / 2f;
                 float x = (e.getX() - offsetX) / fit;
                 float y = (e.getY() - offsetY) / fit;
+                if(x<750 && y>520 && y<690){fetchWeather();return true;}
                 if(x<600 && y>740 && y<860){focus=true;invalidate();return true;}
                 if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
                 if(x>800 && y<255) {
