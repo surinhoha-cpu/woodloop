@@ -539,7 +539,7 @@ button.secondary,button.ghost,button.danger{font-size:13px}
 </head>
 <body>
 <header>
-  <div><div class="logo-lockup" id="logoHomeBtn" role="button" tabindex="0" aria-label="대시보드로 이동"><svg class="logo-bear" viewBox="4 6 40 40" role="img" aria-label="곰 로고"><path d="M8 18C5 15 6 9 10 8c4-1 7 2 8 6 4-2 8-2 12 0 1-4 4-7 8-6 4 1 5 7 2 10 2 3 3 6 3 10 0 9-7 15-19 15S5 37 5 28c0-4 1-7 3-10Z" fill="none" stroke="#315d48" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="25" r="1.7" fill="#315d48"/><circle cx="30" cy="25" r="1.7" fill="#315d48"/><ellipse cx="24" cy="30" rx="2.3" ry="1.7" fill="#315d48"/></svg><h1>Wordloop</h1></div><div class="sub">나만의 단어장 · 오늘 배운 단어를 오래 기억하기 <span style="font-size:10px;color:#9a9b92;margin-left:5px;white-space:nowrap">수정본 212</span></div></div>
+  <div><div class="logo-lockup" id="logoHomeBtn" role="button" tabindex="0" aria-label="대시보드로 이동"><svg class="logo-bear" viewBox="4 6 40 40" role="img" aria-label="곰 로고"><path d="M8 18C5 15 6 9 10 8c4-1 7 2 8 6 4-2 8-2 12 0 1-4 4-7 8-6 4 1 5 7 2 10 2 3 3 6 3 10 0 9-7 15-19 15S5 37 5 28c0-4 1-7 3-10Z" fill="none" stroke="#315d48" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="25" r="1.7" fill="#315d48"/><circle cx="30" cy="25" r="1.7" fill="#315d48"/><ellipse cx="24" cy="30" rx="2.3" ry="1.7" fill="#315d48"/></svg><h1>Wordloop</h1></div><div class="sub">나만의 단어장 · 오늘 배운 단어를 오래 기억하기 <span style="font-size:10px;color:#9a9b92;margin-left:5px;white-space:nowrap">수정본 213</span></div></div>
   <div class="top-actions hidden" id="topActions"><span class="account-email" id="currentAccount"></span><span class="sync-status" id="syncStatus">연결 중</span><button class="ghost refresh-app-btn" id="refreshAppBtn" type="button" aria-label="앱 새로고침" title="최신 화면으로 새로고침">↻</button><button class="ghost" id="logoutBtn">로그아웃</button></div>
 </header>
 <div id="appToast" class="toast" role="status" aria-live="polite"></div>
@@ -739,6 +739,7 @@ document.getElementById('loginBtn')?.addEventListener('click',async event=>{
  event.preventDefault();
  const btn=document.getElementById('loginBtn'),message=document.getElementById('authMessage');
  const email=document.getElementById('authEmail')?.value.trim().toLowerCase(),password=document.getElementById('authPassword')?.value||'';
+ if(btn.disabled)return;
  if(!email||!password){message.textContent='이메일과 비밀번호를 입력해 주세요.';return;}
  const client=window.wordloopSupabaseClient;
  if(!navigator.onLine){
@@ -749,7 +750,7 @@ document.getElementById('loginBtn')?.addEventListener('click',async event=>{
  if(!client?.auth){message.textContent='로그인 기능 초기화에 실패했어요. '+(window.wordloopAuthInitError||'페이지를 새로고침해 주세요.');return;}
  btn.disabled=true;message.textContent='로그인 요청을 보내고 있어요…';
  try{
-  const {data,error}=await client.auth.signInWithPassword({email,password});
+  const {data,error}=await Promise.race([client.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('로그인 응답이 지연됐어요. 잠시 후 다시 시도하거나 페이지를 새로고침해 주세요.')),30000))]);
   if(error)throw error;
   if(!data?.user||!data?.session)throw new Error('로그인 세션을 받지 못했어요. 다시 시도해 주세요.');
   backupAuthSession(data.session);await activateAccount(data.user);
@@ -760,10 +761,19 @@ try{
  let authStorage=null;
  try{authStorage=window.localStorage;authStorage.getItem('__wordloop_storage_probe__');}
  catch(storageError){console.warn('Wordloop localStorage unavailable; using Supabase fallback storage:',storageError);}
- const authOptions={storageKey:AUTH_STORAGE_KEY,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:wordloopAuthLock};
+ const authOptions={storageKey:AUTH_STORAGE_KEY,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true};
+ const boundedFetch=async(input,init={})=>{
+  const controller=new AbortController();
+  const upstream=init.signal;
+  const abort=()=>controller.abort();
+  if(upstream?.aborted)abort();else upstream?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,12000);
+  try{return await fetch(input,{...init,signal:controller.signal});}
+  finally{clearTimeout(timer);upstream?.removeEventListener('abort',abort);}
+ };
  if(authStorage)authOptions.storage=authStorage;
  if(!window.supabase?.createClient)throw new Error('Supabase 로그인 라이브러리를 불러오지 못했어요. 네트워크 또는 콘텐츠 차단 설정을 확인해 주세요.');
- supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:authOptions});
+ supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:authOptions,global:{fetch:boundedFetch}});
  if(!supabaseClient?.auth)throw new Error('Supabase 인증 기능을 초기화하지 못했어요.');
  window.wordloopSupabaseClient=supabaseClient;
 }catch(initError){
@@ -1001,9 +1011,10 @@ async function bootAuth(){
   try{
     authResult=await Promise.race([
       supabaseClient.auth.getSession(),
-      new Promise((_,reject)=>setTimeout(()=>reject(new Error('Safari에서 로그인 세션 확인이 8초 이상 지연됐어요. 브라우저 인증 잠금 또는 저장 공간을 확인해야 해요.')),8000))
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error('로그인 세션 확인이 25초 이상 지연됐어요. 잠시 후 로그인하거나 새로고침해 주세요.')),25000))
     ]);
   }catch(sessionCheckError){
+    if(currentUser)return;
     $('authGate').classList.remove('hidden');$('appMain').classList.add('hidden');
     $('authMessage').textContent='로그인 세션 확인 실패: '+String(sessionCheckError.message||sessionCheckError)+' · '+authStorageDiagnostic();
     return;
