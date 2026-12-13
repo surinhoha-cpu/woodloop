@@ -193,7 +193,18 @@ public class MainActivity extends Activity {
             if(page==2){drawHabits(canvas);canvas.restore();return;}
             // Main clock
             String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
-            text(canvas,time,678,490,390,true,Paint.Align.CENTER);
+            // Fixed digit cells, symmetric about the colon; preserve font and size.
+            p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+            p.setTextSize(390);
+            float digitWidth=0;
+            for(int d=0;d<10;d++) digitWidth=Math.max(digitWidth,p.measureText(String.valueOf(d)));
+            float colonHalf=p.measureText(":")/2f;
+            float inner=colonHalf+digitWidth/2f;
+            text(canvas,time.substring(0,1),678-inner-digitWidth,490,390,true,Paint.Align.CENTER);
+            text(canvas,time.substring(1,2),678-inner,490,390,true,Paint.Align.CENTER);
+            text(canvas,":",678,490,390,true,Paint.Align.CENTER);
+            text(canvas,time.substring(3,4),678+inner,490,390,true,Paint.Align.CENTER);
+            text(canvas,time.substring(4,5),678+inner+digitWidth,490,390,true,Paint.Align.CENTER);
             text(canvas,city+"  ›",678,555,34,false,Paint.Align.CENTER);
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
