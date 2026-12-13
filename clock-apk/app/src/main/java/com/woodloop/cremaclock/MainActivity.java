@@ -251,6 +251,11 @@ public class MainActivity extends Activity {
         private final String[] weekdays = {"SUN","MON","TUE","WED","THU","FRI","SAT"};
         private final String[] months = {"January","February","March","April","May","June","July","August","September","October","November","December"};
         private float sx, sy;
+        private boolean focus=false, running=false, dragging=false;
+        private int chosen=30; private long remaining=1800000, deadline=0;
+        private final Runnable timerTick=new Runnable(){ public void run(){ if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime()); if(remaining==0){running=false; android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,80); tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,500); handler.postDelayed(()->tone.release(),700);} if(focus) invalidate(); if(running) handler.postDelayed(this,1000); } }};
+        private void drawFocus(Canvas c){ text(c,"< Clock",78,98,38,false,Paint.Align.LEFT); text(c,"Focus timer",720,98,44,true,Paint.Align.CENTER); float x=720,y=490,r=285; p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,360f*remaining/3600000f,true,p);p.setColor(Color.WHITE);c.drawCircle(x,y,135,p); for(int i=0;i<12;i++){double a=i*Math.PI/6; text(c,i==0?"60":""+(i*5),x+(float)Math.sin(a)*330,y-(float)Math.cos(a)*330+12,32,false,Paint.Align.CENTER);} long seconds=(remaining+999)/1000; text(c,String.format(Locale.ENGLISH,"%02d:%02d",seconds/60,seconds%60),x,y+20,70,true,Paint.Align.CENTER);text(c,"Drag dial to set time",720,875,30,false,Paint.Align.CENTER);text(c,"Reset",500,980,40,false,Paint.Align.CENTER);text(c,running?"Pause":"Start",940,980,40,true,Paint.Align.CENTER);}
+        private void adjustDial(float x,float y){double a=Math.atan2(x-720,490-y);if(a<0)a+=2*Math.PI;chosen=Math.max(5,Math.min(60,(int)Math.round(a*12/(2*Math.PI))*5)); if(a<0.12)chosen=60;remaining=chosen*60000L;invalidate();}
         Dashboard(Context c) { super(c); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
         private void text(Canvas c, String s, float x, float y, float size, boolean bold, Paint.Align align) {
@@ -292,6 +297,7 @@ public class MainActivity extends Activity {
             float fit=Math.min(w/1440f,h/1080f); sx=fit; sy=fit;
             canvas.save(); canvas.translate((w-1440f*fit)/2f,(h-1080f*fit)/2f); canvas.scale(fit,fit);
             p.setColor(Color.WHITE); canvas.drawColor(Color.WHITE);
+            if(focus){drawFocus(canvas);canvas.restore();return;}
             p.setColor(Color.BLACK); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(20,20,1420,1060),42,42,p); p.setStyle(Paint.Style.FILL);
             cal.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
             shownMonth.setTimeZone(TimeZone.getTimeZone(cityTimeZone));
@@ -301,7 +307,7 @@ public class MainActivity extends Activity {
             if (batteryKnown) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); canvas.drawRoundRect(new RectF(1200,60,1252,88),4,4,p); canvas.drawRect(1253,68,1259,80,p);
                 p.setStyle(Paint.Style.FILL); canvas.drawRect(1205,65,1205+42*battery/100f,83,p);
-                text(canvas,battery+"%",1275,91,30,false,Paint.Align.LEFT);
+                text(canvas,battery+"%",1275,84,30,false,Paint.Align.LEFT);
             }
             // Main clock
             String time = String.format(Locale.ENGLISH,"%02d:%02d",cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE));
@@ -316,9 +322,9 @@ public class MainActivity extends Activity {
             // Calendar, right side
             int month=shownMonth.get(Calendar.MONTH), year=shownMonth.get(Calendar.YEAR), today=cal.get(Calendar.DAY_OF_MONTH);
             float cx=1115;
-            text(canvas,months[month]+" "+year, cx,205,48,true,Paint.Align.CENTER);
-            text(canvas,"‹",850,215,54,false,Paint.Align.CENTER); text(canvas,"›",1370,215,54,false,Paint.Align.CENTER);
-            float startX=850, cell=76, headY=300, rowY=365, rowH=65;
+            text(canvas,months[month]+" "+year, cx,220,48,true,Paint.Align.CENTER);
+            text(canvas,"‹",850,230,54,false,Paint.Align.CENTER); text(canvas,"›",1370,230,54,false,Paint.Align.CENTER);
+            float startX=850, cell=76, headY=310, rowY=380, rowH=78;
             for(int i=0;i<7;i++) text(canvas,weekdays[i],startX+i*cell,headY,18,true,Paint.Align.CENTER);
             Calendar first=(Calendar)shownMonth.clone(); first.set(Calendar.DAY_OF_MONTH,1);
             int offset=first.get(Calendar.DAY_OF_WEEK)-1, days=shownMonth.getActualMaximum(Calendar.DAY_OF_MONTH);
@@ -331,25 +337,29 @@ public class MainActivity extends Activity {
                 } else text(canvas,""+d,x,y,39,false,Paint.Align.CENTER);
             }
             // Only one divider above the compact forecast. No decorative vertical separators.
-            line(canvas,75,945,1365,945,2);
+            text(canvas,"Focus timer  >",86,805,34,false,Paint.Align.LEFT);
+            line(canvas,75,875,1365,875,2);
             for(int i=0;i<3;i++) {
                 Calendar forecastDay = Calendar.getInstance(TimeZone.getTimeZone(cityTimeZone)); forecastDay.add(Calendar.DAY_OF_MONTH, i+1);
                 String dayLabel = weekdays[forecastDay.get(Calendar.DAY_OF_WEEK)-1];
                 float x=300+i*420;
-                text(canvas,dayLabel,x-105,1008,18,true,Paint.Align.CENTER);
-                if (weather.ready) icon(canvas,weather.forecastCode[i],x-35,1001,13);
+                text(canvas,dayLabel,x-105,950,18,true,Paint.Align.CENTER);
+                if (weather.ready) icon(canvas,weather.forecastCode[i],x-35,943,13);
                 String temps=weather.ready?weather.high[i]+"° / "+weather.low[i]+"°":"--° / --°";
-                text(canvas,temps,x+65,1008,22,false,Paint.Align.CENTER);
+                text(canvas,temps,x+65,950,22,false,Paint.Align.CENTER);
             }
             canvas.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
+            if(sx<=0)return true;
+            if(focus){float x=(e.getX()-(getWidth()-1440f*sx)/2)/sx,y=(e.getY()-(getHeight()-1080f*sx)/2)/sx;int action=e.getAction();if(action==MotionEvent.ACTION_DOWN&&!running&&Math.abs(Math.hypot(x-720,y-490)-285)<110){dragging=true;adjustDial(x,y);}else if(action==MotionEvent.ACTION_MOVE&&dragging){adjustDial(x,y);}else if(action==MotionEvent.ACTION_UP){if(dragging){dragging=false;}else if(x<300&&y<150){focus=false;invalidate();}else if(y>900&&x<720){running=false;handler.removeCallbacks(timerTick);remaining=chosen*60000L;invalidate();}else if(y>900){if(running){remaining=Math.max(0,deadline-android.os.SystemClock.elapsedRealtime());running=false;handler.removeCallbacks(timerTick);}else{if(remaining==0)remaining=chosen*60000L;deadline=android.os.SystemClock.elapsedRealtime()+remaining;running=true;handler.post(timerTick);}invalidate();}}else if(action==MotionEvent.ACTION_CANCEL)dragging=false;return true;}
             if(e.getAction()==MotionEvent.ACTION_UP) {
                 float fit = sx;
                 float offsetX = (getWidth() - 1440f * fit) / 2f;
                 float offsetY = (getHeight() - 1080f * fit) / 2f;
                 float x = (e.getX() - offsetX) / fit;
                 float y = (e.getY() - offsetY) / fit;
+                if(x<600 && y>740 && y<860){focus=true;invalidate();return true;}
                 if(x<470 && y>410 && y<520) { showCityPicker(); return true; }
                 if(x>800 && y<255) {
                     if (x<1050) shownMonth.add(Calendar.MONTH, -1);
