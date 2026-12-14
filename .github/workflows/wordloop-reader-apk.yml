@@ -21,6 +21,7 @@ jobs:
           PLATFORM="$(find "$SDK/platforms" -name android.jar | sort -V | tail -1)"
           mkdir -p apk-src/kr/wordloop/reader assets classes dex out
           cp reader/index.html assets/index.html
+          cp /etc/ssl/certs/ca-certificates.crt assets/roots.pem
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('assets/index.html')
@@ -29,7 +30,7 @@ jobs:
           pathlib.Path('reader-check.js').write_text(js)
           bridge="""<script>
           var nativeRequests={},nativeSeq=0;
-          function nativeResult(id,code,body){var cb=nativeRequests[id];delete nativeRequests[id];if(!cb)return;var a;try{a=JSON.parse(body)}catch(e){}cb(code>=200&&code<300?null:'연결 또는 서버 오류 '+code,a)}
+          function nativeResult(id,code,body){var cb=nativeRequests[id];delete nativeRequests[id];if(!cb)return;var a;try{a=JSON.parse(body)}catch(e){}cb(code>=200&&code<300?null:(code===0?'연결 실패: '+(a&&a.message||'네트워크 오류'):'서버 오류 '+code+' · '+(a&&(a.msg||a.message||a.error_description||a.error_code)||'요청 실패')),a)}
           </script>"""
           s=s.replace('<script>',bridge+'<script>',1)
           s=s.replace('var x=new XMLHttpRequest();x.open(method,URL+path,true);',"if(window.ReaderNative){var id=String(++nativeSeq);nativeRequests[id]=cb;ReaderNative.request(id,method,path,body?JSON.stringify(body):'',token||'');return}var x=new XMLHttpRequest();x.open(method,URL+path,true);",1)
@@ -37,7 +38,7 @@ jobs:
           PY
           node --check reader-check.js
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="20" android:versionName="20">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="21" android:versionName="21">
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -59,6 +60,8 @@ jobs:
           import java.io.*;
           import java.util.concurrent.*;
           import javax.net.ssl.*;
+          import java.security.KeyStore;
+          import java.security.cert.CertificateFactory;
           import org.json.JSONObject;
           public class MainActivity extends Activity {
             private WebView web;
@@ -89,18 +92,33 @@ jobs:
                     if(!(method.equals("GET")||method.equals("POST")||method.equals("PATCH")))throw new IOException("Invalid method");
                     c=(HttpsURLConnection)new URL(HOST+path).openConnection();
                     c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(20000);
-                    c.setSSLSocketFactory(new TLS12((SSLSocketFactory)SSLSocketFactory.getDefault()));
+                    c.setSSLSocketFactory(new TLS12(trustedFactory()));
                     c.setRequestMethod(method);c.setRequestProperty("apikey",KEY);
                     if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
                     if(method.equals("PATCH"))c.setRequestProperty("Prefer","return=representation");
                     if(!body.isEmpty()){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");OutputStream o=c.getOutputStream();o.write(body.getBytes("UTF-8"));o.close();}
                     code=c.getResponseCode();InputStream i=code>=400?c.getErrorStream():c.getInputStream();
                     if(i!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=i.read(buf))!=-1)b.write(buf,0,n);i.close();response=b.toString("UTF-8");}
-                  }catch(Exception e){response="";}finally{if(c!=null)c.disconnect();}
+                  }catch(Exception e){android.util.Log.w("WordloopReader","Request failed: "+e.getClass().getSimpleName());try{response=new JSONObject().put("message",e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage())).toString();}catch(Exception ignored){response="";}}finally{if(c!=null)c.disconnect();}
                   final String js="nativeResult("+JSONObject.quote(id)+","+code+","+JSONObject.quote(response)+")";
                   runOnUiThread(new Runnable(){public void run(){web.evaluateJavascript(js,null);}});
                 }});
               }
+            }
+            private SSLSocketFactory trustedFactory() throws Exception {
+              KeyStore ks=KeyStore.getInstance(KeyStore.getDefaultType());
+              ks.load(null,null);
+              InputStream roots=getAssets().open("roots.pem");
+              try{
+                int i=0;
+                for(java.security.cert.Certificate cert:CertificateFactory.getInstance("X.509").generateCertificates(roots))
+                  ks.setCertificateEntry("root-"+(++i),cert);
+              }finally{roots.close();}
+              TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+              tm.init(ks);
+              SSLContext ctx=SSLContext.getInstance("TLSv1.2");
+              ctx.init(null,tm.getTrustManagers(),null);
+              return ctx.getSocketFactory();
             }
             static class TLS12 extends SSLSocketFactory{
               final SSLSocketFactory f;TLS12(SSLSocketFactory f){this.f=f;}
@@ -122,9 +140,9 @@ jobs:
           (cd dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
-          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v20.apk aligned.apk
-          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v20.apk
+          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v21.apk aligned.apk
+          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v21.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Wordloop-Reader-v20
-          path: out/Wordloop-Reader-v20.apk
+          name: Wordloop-Reader-v21
+          path: out/Wordloop-Reader-v21.apk
