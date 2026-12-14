@@ -14,8 +14,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Android 4.4-compatible APK
         shell: bash
+        env:
+          READER_KEYSTORE_B64: ${{ secrets.READER_KEYSTORE_B64 }}
+          READER_KEYSTORE_PASSWORD: ${{ secrets.READER_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          if [ -z "$READER_KEYSTORE_B64" ] || [ -z "$READER_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Configure the persistent Reader signing secrets before building."
+            exit 1
+          fi
+          umask 077
+          printf "%s" "$READER_KEYSTORE_B64" | base64 --decode > reader.jks
+          trap 'rm -f reader.jks' EXIT
           SDK="${ANDROID_HOME:?Android SDK unavailable}"
           BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           PLATFORM="$(find "$SDK/platforms" -name android.jar | sort -V | tail -1)"
@@ -64,11 +74,11 @@ jobs:
           </script>"""
           s=s.replace('<script>',bridge+'<script>',1)
           s=s.replace('var x=new XMLHttpRequest();x.open(method,URL+path,true);',"if(window.ReaderNative){var id=String(++nativeSeq);nativeRequests[id]=cb;ReaderNative.request(id,method,path,body?JSON.stringify(body):'',token||'');return}var x=new XMLHttpRequest();x.open(method,URL+path,true);",1)
-          p.write_text(s.replace('v20','v26'))
+          p.write_text(s.replace('v20','v27'))
           PY
           node --check reader-check.js
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="26" android:versionName="26">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="27" android:versionName="27">
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -203,10 +213,9 @@ jobs:
           fi
           (cd dex && zip -q ../unsigned.apk classes*.dex)
           "$BT/zipalign" -f 4 unsigned.apk aligned.apk
-          keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
-          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v26.apk aligned.apk
-          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v26.apk
+          "$BT/apksigner" sign --ks reader.jks --ks-key-alias reader --ks-pass env:READER_KEYSTORE_PASSWORD --key-pass env:READER_KEYSTORE_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v27.apk aligned.apk
+          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v27.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Wordloop-Reader-v26
-          path: out/Wordloop-Reader-v26.apk
+          name: Wordloop-Reader-v27
+          path: out/Wordloop-Reader-v27.apk
