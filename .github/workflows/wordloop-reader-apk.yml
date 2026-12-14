@@ -1,0 +1,130 @@
+name: Build Wordloop Reader APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'reader/**'
+      - '.github/workflows/wordloop-reader-apk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Android 4.4-compatible APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:?Android SDK unavailable}"
+          BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          PLATFORM="$(find "$SDK/platforms" -name android.jar | sort -V | tail -1)"
+          mkdir -p apk-src/kr/wordloop/reader assets classes dex out
+          cp reader/index.html assets/index.html
+          python3 - <<'PY'
+          import pathlib,re
+          p=pathlib.Path('assets/index.html')
+          s=p.read_text()
+          js=re.search(r'<script>([\s\S]+)</script>',s).group(1)
+          pathlib.Path('reader-check.js').write_text(js)
+          bridge="""<script>
+          var nativeRequests={},nativeSeq=0;
+          function nativeResult(id,code,body){var cb=nativeRequests[id];delete nativeRequests[id];if(!cb)return;var a;try{a=JSON.parse(body)}catch(e){}cb(code>=200&&code<300?null:'연결 또는 서버 오류 '+code,a)}
+          </script>"""
+          s=s.replace('<script>',bridge+'<script>',1)
+          s=s.replace('var x=new XMLHttpRequest();x.open(method,URL+path,true);',"if(window.ReaderNative){var id=String(++nativeSeq);nativeRequests[id]=cb;ReaderNative.request(id,method,path,body?JSON.stringify(body):'',token||'');return}var x=new XMLHttpRequest();x.open(method,URL+path,true);",1)
+          p.write_text(s)
+          PY
+          node --check reader-check.js
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="20" android:versionName="20">
+            <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <application android:label="Wordloop Reader" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize" android:windowSoftInputMode="adjustResize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > apk-src/kr/wordloop/reader/MainActivity.java <<'EOF'
+          package kr.wordloop.reader;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+          import android.net.*;
+          import android.content.*;
+          import java.net.*;
+          import java.io.*;
+          import java.util.concurrent.*;
+          import javax.net.ssl.*;
+          import org.json.JSONObject;
+          public class MainActivity extends Activity {
+            private WebView web;
+            private final ExecutorService pool=Executors.newSingleThreadExecutor();
+            private static final String HOST="https://jmjfhvlrwwfuyurbxlsy.supabase.co";
+            private static final String KEY="sb_publishable_ED2G8FRPHtCz5y_AmazRiw_nCitH2d1";
+            @Override public void onCreate(Bundle state){
+              super.onCreate(state);
+              web=new WebView(this);
+              WebSettings s=web.getSettings();
+              s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(true);s.setAllowContentAccess(false);
+              s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
+              web.setWebViewClient(new WebViewClient(){
+                @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return !url.equals("file:///android_asset/index.html");}
+              });
+              web.addJavascriptInterface(new Bridge(),"ReaderNative");
+              setContentView(web);web.loadUrl("file:///android_asset/index.html");
+            }
+            @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("if(typeof sync==='function'&&session&&!activeReview)sync()",null);}
+            @Override public void onBackPressed(){if(web!=null)web.evaluateJavascript("if(typeof home==='function')home()",null);else super.onBackPressed();}
+            public class Bridge {
+              @JavascriptInterface public void request(final String id,final String method,final String path,final String body,final String token){
+                pool.execute(new Runnable(){public void run(){
+                  int code=0;String response="";HttpsURLConnection c=null;
+                  try{
+                    if(!(path.startsWith("/auth/v1/token?")||path.startsWith("/rest/v1/wordloop_data?")))throw new IOException("Invalid endpoint");
+                    if(!(method.equals("GET")||method.equals("POST")||method.equals("PATCH")))throw new IOException("Invalid method");
+                    c=(HttpsURLConnection)new URL(HOST+path).openConnection();
+                    c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(20000);
+                    c.setSSLSocketFactory(new TLS12((SSLSocketFactory)SSLSocketFactory.getDefault()));
+                    c.setRequestMethod(method);c.setRequestProperty("apikey",KEY);
+                    if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
+                    if(method.equals("PATCH"))c.setRequestProperty("Prefer","return=representation");
+                    if(!body.isEmpty()){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");OutputStream o=c.getOutputStream();o.write(body.getBytes("UTF-8"));o.close();}
+                    code=c.getResponseCode();InputStream i=code>=400?c.getErrorStream():c.getInputStream();
+                    if(i!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=i.read(buf))!=-1)b.write(buf,0,n);i.close();response=b.toString("UTF-8");}
+                  }catch(Exception e){response="";}finally{if(c!=null)c.disconnect();}
+                  final String js="nativeResult("+JSONObject.quote(id)+","+code+","+JSONObject.quote(response)+")";
+                  runOnUiThread(new Runnable(){public void run(){web.evaluateJavascript(js,null);}});
+                }});
+              }
+            }
+            static class TLS12 extends SSLSocketFactory{
+              final SSLSocketFactory f;TLS12(SSLSocketFactory f){this.f=f;}
+              Socket enable(Socket s){if(s instanceof SSLSocket){SSLSocket ssl=(SSLSocket)s;ssl.setEnabledProtocols(new String[]{"TLSv1.2"});}return s;}
+              public String[] getDefaultCipherSuites(){return f.getDefaultCipherSuites();}
+              public String[] getSupportedCipherSuites(){return f.getSupportedCipherSuites();}
+              public Socket createSocket()throws IOException{return enable(f.createSocket());}
+              public Socket createSocket(Socket s,String h,int p,boolean a)throws IOException{return enable(f.createSocket(s,h,p,a));}
+              public Socket createSocket(String h,int p)throws IOException{return enable(f.createSocket(h,p));}
+              public Socket createSocket(String h,int p,InetAddress l,int lp)throws IOException{return enable(f.createSocket(h,p,l,lp));}
+              public Socket createSocket(InetAddress h,int p)throws IOException{return enable(f.createSocket(h,p));}
+              public Socket createSocket(InetAddress h,int p,InetAddress l,int lp)throws IOException{return enable(f.createSocket(h,p,l,lp));}
+            }
+          }
+          EOF
+          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -d classes apk-src/kr/wordloop/reader/MainActivity.java
+          "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class')
+          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk
+          (cd dex && zip -q ../unsigned.apk classes.dex)
+          "$BT/zipalign" -f 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
+          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v20.apk aligned.apk
+          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v20.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wordloop-Reader-v20
+          path: out/Wordloop-Reader-v20.apk
