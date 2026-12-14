@@ -28,6 +28,8 @@ jobs:
           def ellipse(x,y,cx,cy,rx,ry):
               return ((x-cx)/rx)**2+((y-cy)/ry)**2<=1
           def pixel(x,y):
+              x=(x-47.5)/0.8+47.5
+              y=(y-47.5)/0.8+47.5
               black=False
               for cx in (23,73):
                   if ellipse(x,y,cx,23,15,15): black=True
@@ -62,15 +64,15 @@ jobs:
           </script>"""
           s=s.replace('<script>',bridge+'<script>',1)
           s=s.replace('var x=new XMLHttpRequest();x.open(method,URL+path,true);',"if(window.ReaderNative){var id=String(++nativeSeq);nativeRequests[id]=cb;ReaderNative.request(id,method,path,body?JSON.stringify(body):'',token||'');return}var x=new XMLHttpRequest();x.open(method,URL+path,true);",1)
-          p.write_text(s.replace('v20','v25'))
+          p.write_text(s.replace('v20','v26'))
           PY
           node --check reader-check.js
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="25" android:versionName="25">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="26" android:versionName="26">
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-            <application android:label="Wordloop Reader" android:icon="@drawable/reader_icon" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false">
+            <application android:label="Wordloop Reader" android:icon="@drawable/reader_icon" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false" android:hardwareAccelerated="false">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize" android:windowSoftInputMode="adjustResize">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -102,6 +104,8 @@ jobs:
             @Override public void onCreate(Bundle state){
               super.onCreate(state);
               web=new WebView(this);
+              web.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE,null);
+              web.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
               WebSettings s=web.getSettings();
               s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
               s.setAllowFileAccess(true);s.setAllowContentAccess(false);
@@ -200,9 +204,9 @@ jobs:
           (cd dex && zip -q ../unsigned.apk classes*.dex)
           "$BT/zipalign" -f 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
-          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v25.apk aligned.apk
-          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v25.apk
+          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v26.apk aligned.apk
+          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v26.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Wordloop-Reader-v25
-          path: out/Wordloop-Reader-v25.apk
+          name: Wordloop-Reader-v26
+          path: out/Wordloop-Reader-v26.apk
