@@ -22,35 +22,29 @@ jobs:
           mkdir -p apk-src/kr/wordloop/reader assets classes dex out
           cp reader/index.html assets/index.html
           mkdir -p res/drawable
-          cat > res/drawable/reader_icon.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-            <path android:fillColor="#FFFFFF" android:pathData="M0,0H48V48H0Z"/>
-            <path android:fillColor="#FFFFFF" android:strokeColor="#000000" android:strokeWidth="2.8" android:strokeLineJoin="round" android:pathData="M11,17C2,8 15,1 19,12C22,11 26,11 29,12C33,1 46,8 37,17C48,39 34,44 24,44C14,44 0,39 11,17Z"/>
-            <path android:fillColor="#000000" android:pathData="M14,25a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0M29,25a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0M20,31Q24,28 28,31Q28,35 24,35Q20,35 20,31Z"/>
-          </vector>
-          EOF
           python3 - <<'PYICON'
-          from PIL import Image,ImageDraw
-          import pathlib
-          p=pathlib.Path('res/drawable')
-          (p/'reader_icon.xml').unlink()
-          im=Image.new('RGB',(96,96),'white')
-          d=ImageDraw.Draw(im)
-          d.ellipse((8,8,37,37),fill='white',outline='black',width=6)
-          d.ellipse((59,8,88,37),fill='white',outline='black',width=6)
-          d.ellipse((10,22,86,86),fill='white',outline='black',width=6)
-          d.ellipse((29,44,39,54),fill='black')
-          d.ellipse((57,44,67,54),fill='black')
-          d.ellipse((42,57,54,65),fill='black')
-          d.line((48,64,48,70),fill='black',width=4)
-          d.arc((35,62,48,75),0,90,fill='black',width=3)
-          d.arc((48,62,61,75),90,180,fill='black',width=3)
-          im.save(p/'reader_icon.png')
+          import struct,zlib,math
+          n=96
+          def ellipse(x,y,cx,cy,rx,ry):
+              return ((x-cx)/rx)**2+((y-cy)/ry)**2<=1
+          def pixel(x,y):
+              black=False
+              for cx in (23,73):
+                  if ellipse(x,y,cx,23,15,15): black=True
+                  if ellipse(x,y,cx,23,9,9): black=False
+              if ellipse(x,y,48,54,38,33): black=True
+              if ellipse(x,y,48,54,32,27): black=False
+              if ellipse(x,y,34,49,5,5) or ellipse(x,y,62,49,5,5) or ellipse(x,y,48,61,6,4): black=True
+              if 46<=x<=50 and 62<=y<=70: black=True
+              return 0 if black else 255
+          def chunk(t,d):
+              return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+          raw=b''.join(b'\x00'+bytes(pixel(x,y) for x in range(n)) for y in range(n))
+          with open('res/drawable/reader_icon.png','wb') as f:
+              f.write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,0,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
           PYICON
-          "$BT/aapt2" compile --dir res -o compiled-res.zip
           cp /etc/ssl/certs/ca-certificates.crt assets/roots.pem
           mkdir -p res/drawable
-          cp bear-icon.png res/drawable/reader_icon.png
           curl --fail --location --retry 3 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-android/2.5.2/conscrypt-android-2.5.2.aar -o conscrypt.aar
           unzip -q conscrypt.aar -d conscrypt
           mkdir -p libs
@@ -76,7 +70,7 @@ jobs:
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-            <application android:label="Wordloop Reader" android:icon="@drawable/reader_icon" android:icon="@drawable/reader_icon" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false">
+            <application android:label="Wordloop Reader" android:icon="@drawable/reader_icon" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize" android:windowSoftInputMode="adjustResize">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -197,7 +191,7 @@ jobs:
           javac -source 8 -target 8 -bootclasspath "$PLATFORM" -classpath "libs/*:conscrypt/classes.jar" -d classes apk-src/kr/wordloop/reader/MainActivity.java
           "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class') conscrypt/classes.jar libs/okhttp.jar libs/okio.jar
           "$BT/aapt2" compile --dir res -o resources.zip
-          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk compiled-res.zip resources.zip
+          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk resources.zip
           if [ -d conscrypt/jni ]; then
             mkdir -p native/lib
             cp -r conscrypt/jni/* native/lib/
