@@ -22,6 +22,9 @@ jobs:
           mkdir -p apk-src/kr/wordloop/reader assets classes dex out
           cp reader/index.html assets/index.html
           cp /etc/ssl/certs/ca-certificates.crt assets/roots.pem
+          mkdir -p libs
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/3.12.13/okhttp-3.12.13.jar -o libs/okhttp.jar
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/squareup/okio/okio/1.15.0/okio-1.15.0.jar -o libs/okio.jar
           python3 - <<'PY'
           import pathlib,re
           p=pathlib.Path('assets/index.html')
@@ -34,11 +37,11 @@ jobs:
           </script>"""
           s=s.replace('<script>',bridge+'<script>',1)
           s=s.replace('var x=new XMLHttpRequest();x.open(method,URL+path,true);',"if(window.ReaderNative){var id=String(++nativeSeq);nativeRequests[id]=cb;ReaderNative.request(id,method,path,body?JSON.stringify(body):'',token||'');return}var x=new XMLHttpRequest();x.open(method,URL+path,true);",1)
-          p.write_text(s)
+          p.write_text(s.replace('v20','v22'))
           PY
           node --check reader-check.js
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="21" android:versionName="21">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="22" android:versionName="22">
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -63,6 +66,9 @@ jobs:
           import java.security.KeyStore;
           import java.security.cert.CertificateFactory;
           import org.json.JSONObject;
+          import okhttp3.*;
+          import java.util.*;
+          import java.security.cert.X509Certificate;
           public class MainActivity extends Activity {
             private WebView web;
             private final ExecutorService pool=Executors.newSingleThreadExecutor();
@@ -86,26 +92,28 @@ jobs:
             public class Bridge {
               @JavascriptInterface public void request(final String id,final String method,final String path,final String body,final String token){
                 pool.execute(new Runnable(){public void run(){
-                  int code=0;String response="";HttpsURLConnection c=null;
+                  int code=0;String response="";
                   try{
                     if(!(path.startsWith("/auth/v1/token?")||path.startsWith("/rest/v1/wordloop_data?")))throw new IOException("Invalid endpoint");
                     if(!(method.equals("GET")||method.equals("POST")||method.equals("PATCH")))throw new IOException("Invalid method");
-                    c=(HttpsURLConnection)new URL(HOST+path).openConnection();
-                    c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(20000);
-                    c.setSSLSocketFactory(new TLS12(trustedFactory()));
-                    c.setRequestMethod(method);c.setRequestProperty("apikey",KEY);
-                    if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
-                    if(method.equals("PATCH"))c.setRequestProperty("Prefer","return=representation");
-                    if(!body.isEmpty()){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");OutputStream o=c.getOutputStream();o.write(body.getBytes("UTF-8"));o.close();}
-                    code=c.getResponseCode();InputStream i=code>=400?c.getErrorStream():c.getInputStream();
-                    if(i!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=i.read(buf))!=-1)b.write(buf,0,n);i.close();response=b.toString("UTF-8");}
-                  }catch(Exception e){android.util.Log.w("WordloopReader","Request failed: "+e.getClass().getSimpleName());try{response=new JSONObject().put("message",e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage())).toString();}catch(Exception ignored){response="";}}finally{if(c!=null)c.disconnect();}
+                    OkHttpClient http=readerClient();
+                    Request.Builder request=new Request.Builder().url(HOST+path).header("apikey",KEY);
+                    if(!token.isEmpty())request.header("Authorization","Bearer "+token);
+                    if(method.equals("PATCH"))request.header("Prefer","return=representation");
+                    RequestBody payload=method.equals("GET")?null:RequestBody.create(MediaType.parse("application/json; charset=utf-8"),body);
+                    request.method(method,payload);
+                    try(Response result=http.newCall(request.build()).execute()){
+                      code=result.code();response=result.body()==null?"":result.body().string();
+                    }
+                  }catch(Exception e){android.util.Log.w("WordloopReader","Request failed: "+e.getClass().getSimpleName());try{response=new JSONObject().put("message",e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage())).toString();}catch(Exception ignored){response="";}}
                   final String js="nativeResult("+JSONObject.quote(id)+","+code+","+JSONObject.quote(response)+")";
                   runOnUiThread(new Runnable(){public void run(){web.evaluateJavascript(js,null);}});
                 }});
               }
             }
-            private SSLSocketFactory trustedFactory() throws Exception {
+            private OkHttpClient client;
+            private synchronized OkHttpClient readerClient() throws Exception {
+              if(client!=null)return client;
               KeyStore ks=KeyStore.getInstance(KeyStore.getDefaultType());
               ks.load(null,null);
               InputStream roots=getAssets().open("roots.pem");
@@ -117,8 +125,29 @@ jobs:
               TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
               tm.init(ks);
               SSLContext ctx=SSLContext.getInstance("TLSv1.2");
-              ctx.init(null,tm.getTrustManagers(),null);
-              return ctx.getSocketFactory();
+              X509TrustManager trust=null;
+              for(TrustManager manager:tm.getTrustManagers())if(manager instanceof X509TrustManager)trust=(X509TrustManager)manager;
+              if(trust==null)throw new IOException("No X509 trust manager");
+              ctx.init(null,new TrustManager[]{trust},null);
+              final String serverHost=new URL(HOST).getHost();
+              client=new OkHttpClient.Builder()
+                .sslSocketFactory(new TLS12(ctx.getSocketFactory()),trust)
+                .dns(new Dns(){
+                  @Override public List<InetAddress> lookup(String host)throws UnknownHostException{
+                    try{return Dns.SYSTEM.lookup(host);}
+                    catch(UnknownHostException e){
+                      if(!serverHost.equalsIgnoreCase(host))throw e;
+                      android.util.Log.w("WordloopReader","System DNS failed; using temporary verified route");
+                      return Collections.singletonList(InetAddress.getByAddress(host,new byte[]{104,18,38,10}));
+                    }
+                  }
+                })
+                .protocols(Collections.singletonList(Protocol.HTTP_1_1))
+                .followRedirects(false).followSslRedirects(false)
+                .retryOnConnectionFailure(false)
+                .connectTimeout(15,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
+                .build();
+              return client;
             }
             static class TLS12 extends SSLSocketFactory{
               final SSLSocketFactory f;TLS12(SSLSocketFactory f){this.f=f;}
@@ -134,15 +163,15 @@ jobs:
             }
           }
           EOF
-          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -d classes apk-src/kr/wordloop/reader/MainActivity.java
-          "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class')
+          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -cp "libs/*" -d classes apk-src/kr/wordloop/reader/MainActivity.java
+          "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class') libs/okhttp.jar libs/okio.jar
           "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk
           (cd dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
-          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v21.apk aligned.apk
-          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v21.apk
+          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v22.apk aligned.apk
+          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v22.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Wordloop-Reader-v21
-          path: out/Wordloop-Reader-v21.apk
+          name: Wordloop-Reader-v22
+          path: out/Wordloop-Reader-v22.apk
