@@ -23,11 +23,7 @@ jobs:
           cp reader/index.html assets/index.html
           cp /etc/ssl/certs/ca-certificates.crt assets/roots.pem
           mkdir -p res/drawable
-          python3 - <<'ICON'
-          from PIL import Image
-          im=Image.open('bear-icon.png').convert('RGBA')
-          im.save('res/drawable/reader_icon.png')
-          ICON
+          cp bear-icon.png res/drawable/reader_icon.png
           curl --fail --location --retry 3 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-android/2.5.2/conscrypt-android-2.5.2.aar -o conscrypt.aar
           unzip -q conscrypt.aar -d conscrypt
           mkdir -p libs
