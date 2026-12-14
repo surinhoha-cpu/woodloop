@@ -24,12 +24,8 @@ jobs:
           cp /etc/ssl/certs/ca-certificates.crt assets/roots.pem
           mkdir -p res/drawable
           python3 - <<'ICON'
-          from PIL import Image, ImageDraw, ImageFont
-          im=Image.new('RGBA',(192,192),(255,255,255,0))
-          d=ImageDraw.Draw(im)
-          d.rounded_rectangle((4,4,188,188),radius=35,fill='white',outline='black',width=5)
-          f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',100)
-          d.text((96,91),'w.',font=f,fill='black',anchor='mm')
+          from PIL import Image
+          im=Image.open('bear-icon.png').convert('RGBA')
           im.save('res/drawable/reader_icon.png')
           ICON
           curl --fail --location --retry 3 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-android/2.5.2/conscrypt-android-2.5.2.aar -o conscrypt.aar
@@ -49,11 +45,11 @@ jobs:
           </script>"""
           s=s.replace('<script>',bridge+'<script>',1)
           s=s.replace('var x=new XMLHttpRequest();x.open(method,URL+path,true);',"if(window.ReaderNative){var id=String(++nativeSeq);nativeRequests[id]=cb;ReaderNative.request(id,method,path,body?JSON.stringify(body):'',token||'');return}var x=new XMLHttpRequest();x.open(method,URL+path,true);",1)
-          p.write_text(s.replace('v20','v22'))
+          p.write_text(s.replace('v20','v23'))
           PY
           node --check reader-check.js
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="22" android:versionName="22">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.wordloop.reader" android:versionCode="23" android:versionName="23">
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -175,7 +171,7 @@ jobs:
             }
           }
           EOF
-          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -cp "libs/*" -classpath conscrypt/classes.jar -d classes apk-src/kr/wordloop/reader/MainActivity.java
+          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -classpath "libs/*:conscrypt/classes.jar" -d classes apk-src/kr/wordloop/reader/MainActivity.java
           "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class') conscrypt/classes.jar libs/okhttp.jar libs/okio.jar
           "$BT/aapt2" compile --dir res -o resources.zip
           "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk resources.zip
@@ -187,9 +183,9 @@ jobs:
           (cd dex && zip -q ../unsigned.apk classes*.dex)
           "$BT/zipalign" -f 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
-          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v22.apk aligned.apk
-          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v22.apk
+          "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v23.apk aligned.apk
+          "$BT/apksigner" verify --min-sdk-version 19 --verbose out/Wordloop-Reader-v23.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Wordloop-Reader-v22
-          path: out/Wordloop-Reader-v22.apk
+          name: Wordloop-Reader-v23
+          path: out/Wordloop-Reader-v23.apk
