@@ -22,6 +22,18 @@ jobs:
           mkdir -p apk-src/kr/wordloop/reader assets classes dex out
           cp reader/index.html assets/index.html
           cp /etc/ssl/certs/ca-certificates.crt assets/roots.pem
+          mkdir -p res/drawable
+          python3 - <<'ICON'
+          from PIL import Image, ImageDraw, ImageFont
+          im=Image.new('RGBA',(192,192),(255,255,255,0))
+          d=ImageDraw.Draw(im)
+          d.rounded_rectangle((4,4,188,188),radius=35,fill='white',outline='black',width=5)
+          f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',100)
+          d.text((96,91),'w.',font=f,fill='black',anchor='mm')
+          im.save('res/drawable/reader_icon.png')
+          ICON
+          curl --fail --location --retry 3 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-android/2.5.2/conscrypt-android-2.5.2.aar -o conscrypt.aar
+          unzip -q conscrypt.aar -d conscrypt
           mkdir -p libs
           curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/3.12.13/okhttp-3.12.13.jar -o libs/okhttp.jar
           curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/squareup/okio/okio/1.15.0/okio-1.15.0.jar -o libs/okio.jar
@@ -45,7 +57,7 @@ jobs:
             <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-            <application android:label="Wordloop Reader" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false">
+            <application android:label="Wordloop Reader" android:icon="@drawable/reader_icon" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize" android:windowSoftInputMode="adjustResize">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -124,7 +136,7 @@ jobs:
               }finally{roots.close();}
               TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
               tm.init(ks);
-              SSLContext ctx=SSLContext.getInstance("TLSv1.2");
+              SSLContext ctx=SSLContext.getInstance("TLSv1.2",org.conscrypt.Conscrypt.newProvider());
               X509TrustManager trust=null;
               for(TrustManager manager:tm.getTrustManagers())if(manager instanceof X509TrustManager)trust=(X509TrustManager)manager;
               if(trust==null)throw new IOException("No X509 trust manager");
@@ -163,10 +175,16 @@ jobs:
             }
           }
           EOF
-          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -cp "libs/*" -d classes apk-src/kr/wordloop/reader/MainActivity.java
-          "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class') libs/okhttp.jar libs/okio.jar
-          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk
-          (cd dex && zip -q ../unsigned.apk classes.dex)
+          javac -source 8 -target 8 -bootclasspath "$PLATFORM" -cp "libs/*" -classpath conscrypt/classes.jar -d classes apk-src/kr/wordloop/reader/MainActivity.java
+          "$BT/d8" --min-api 19 --lib "$PLATFORM" --output dex $(find classes -name '*.class') conscrypt/classes.jar libs/okhttp.jar libs/okio.jar
+          "$BT/aapt2" compile --dir res -o resources.zip
+          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk resources.zip
+          if [ -d conscrypt/jni ]; then
+            mkdir -p native/lib
+            cp -r conscrypt/jni/* native/lib/
+            (cd native && zip -q -r ../unsigned.apk lib)
+          fi
+          (cd dex && zip -q ../unsigned.apk classes*.dex)
           "$BT/zipalign" -f 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore reader.jks -storepass android -keypass android -alias reader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Wordloop Reader Test"
           "$BT/apksigner" sign --ks reader.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out out/Wordloop-Reader-v22.apk aligned.apk
