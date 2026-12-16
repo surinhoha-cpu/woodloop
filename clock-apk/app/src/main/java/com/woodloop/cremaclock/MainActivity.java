@@ -279,7 +279,30 @@ public class MainActivity extends Activity {
                 text(c,a.length()>3?"+"+(a.length()-3)+" more   +":"+",x,y+68+Math.min(3,a.length())*76,30,false,Paint.Align.LEFT);
             }
         }
-        private void editTask(String key,int index){JSONArray a=tasks(key);JSONObject old=a.optJSONObject(index);EditText e=new EditText(new android.view.ContextThemeWrapper(MainActivity.this,android.R.style.Theme_Holo_Light));e.setSingleLine(true);e.setTextColor(Color.BLACK);if(old!=null)e.setText(old.optString("name"));AlertDialog.Builder b=new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setTitle(old==null?"Add task":"Edit task").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(di,w)->{String n=e.getText().toString().trim();if(n.isEmpty())return;try{JSONObject o=new JSONObject();o.put("name",n);o.put("done",old!=null&&old.optBoolean("done"));if(old==null)a.put(o);else a.put(index,o);saveTasks(key,a);}catch(Exception ignored){}});if(old!=null)b.setNeutralButton("Delete",(di,w)->new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setMessage("Delete this task?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dd,ww)->{JSONArray next=new JSONArray();for(int j=0;j<a.length();j++)if(j!=index)next.put(a.opt(j));saveTasks(key,next);}).show());b.show();}
+        private void editTask(String key,int index){
+            JSONArray a=tasks(key);JSONObject old=a.optJSONObject(index);
+            Context ctx=new android.view.ContextThemeWrapper(MainActivity.this,android.R.style.Theme_Holo_Light);
+            LinearLayout layout=new LinearLayout(ctx);layout.setOrientation(1);layout.setPadding(16,8,16,8);
+            EditText e=new EditText(ctx);e.setSingleLine(true);e.setTextColor(Color.BLACK);if(old!=null)e.setText(old.optString("name"));layout.addView(e);
+            final Calendar date=(Calendar)todoWeek.clone();String[] parts=key.substring(5).split("_");date.set(Integer.parseInt(parts[0]),Integer.parseInt(parts[1])-1,Integer.parseInt(parts[2]));
+            if(old!=null){
+                android.widget.Button dateButton=new android.widget.Button(ctx);dateButton.setText("Date: "+dayKey(date).replace('_','-'));layout.addView(dateButton);
+                dateButton.setOnClickListener(v->{
+                    android.widget.DatePicker picker=new android.widget.DatePicker(ctx);picker.setCalendarViewShown(false);picker.init(date.get(Calendar.YEAR),date.get(Calendar.MONTH),date.get(Calendar.DAY_OF_MONTH),null);
+                    new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setTitle("Move to date").setView(picker).setNegativeButton("Cancel",null).setPositiveButton("OK",(d,w)->{picker.clearFocus();date.set(picker.getYear(),picker.getMonth(),picker.getDayOfMonth());dateButton.setText("Date: "+dayKey(date).replace('_','-'));}).show();
+                });
+            }
+            AlertDialog.Builder b=new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setTitle(old==null?"Add task":"Edit task").setView(layout).setNegativeButton("Cancel",null).setPositiveButton("Save",(di,w)->{
+                String n=e.getText().toString().trim();if(n.isEmpty())return;
+                try{JSONObject o=new JSONObject();o.put("name",n);o.put("done",old!=null&&old.optBoolean("done"));
+                    String dest="todo_"+dayKey(date);
+                    if(old==null){a.put(o);saveTasks(key,a);}
+                    else if(dest.equals(key)){a.put(index,o);saveTasks(key,a);}
+                    else{JSONArray next=new JSONArray();for(int j=0;j<a.length();j++)if(j!=index)next.put(a.opt(j));JSONArray target=tasks(dest);target.put(o);getPreferences(0).edit().putString(key,next.toString()).putString(dest,target.toString()).apply();todoWeek.setTimeInMillis(date.getTimeInMillis());monday(todoWeek);invalidate();}
+                }catch(Exception ignored){}
+            });
+            if(old!=null)b.setNeutralButton("Delete",(di,w)->new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setMessage("Delete this task?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dd,ww)->{JSONArray next=new JSONArray();for(int j=0;j<a.length();j++)if(j!=index)next.put(a.opt(j));saveTasks(key,next);}).show());b.show();
+        }
         private void allTasks(String key){JSONArray a=tasks(key);String[] labels=new String[a.length()+1];for(int j=0;j<a.length();j++){JSONObject o=a.optJSONObject(j);labels[j]=(o.optBoolean("done")?"✓  ":"○  ")+o.optString("name");}labels[a.length()]="+ Add task";new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setTitle("Tasks").setItems(labels,(d,j)->{if(j==a.length())editTask(key,-1);else new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setItems(new String[]{"Toggle completion","Edit / Delete"},(dd,k)->{if(k==0)toggleTask(key,j);else editTask(key,j);}).show();}).setNegativeButton("Close",null).show();}
         private void toggleTask(String key,int j){JSONArray a=tasks(key);JSONObject o=a.optJSONObject(j);if(o!=null)try{o.put("done",!o.optBoolean("done"));saveTasks(key,a);}catch(Exception ignored){}}
         private void editMemo(){String key=memoKey();EditText e=new EditText(new android.view.ContextThemeWrapper(MainActivity.this,android.R.style.Theme_Holo_Light));e.setTextColor(Color.BLACK);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);e.setMinLines(4);e.setText(getPreferences(0).getString(key,""));new AlertDialog.Builder(MainActivity.this,AlertDialog.THEME_HOLO_LIGHT).setTitle("Weekly memo").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{getPreferences(0).edit().putString(key,e.getText().toString()).apply();invalidate();}).show();}
